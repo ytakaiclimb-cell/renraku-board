@@ -138,6 +138,7 @@ const emptyCompose = () => ({ id: '', title: '', body: '', store: '全店', impo
 let compose = emptyCompose();
 let uploading = false;
 let categories = [];          // 連絡のカテゴリ
+let storeList = [];           // 連絡を出せる店舗
 let allNotices = null;        // 管理者用：掲載中の連絡すべて
 let manageError = '';
 
@@ -209,6 +210,9 @@ if (!inGas && !useApi) {
   run.uploadImage = () => later('https://example.com/sample.jpg');
   const cats = ['本社', 'SV', '店舗'];
   run.getCategories = () => later(cats);
+  const shops = ['A店', 'B店'];
+  run.getStores = () => later(shops);
+  run.addStore = (n, p, s) => { if (!shops.includes(s)) shops.push(s); later(shops); };
   run.addCategory = (n, p, c) => { if (!cats.includes(c)) cats.push(c); later(cats); };
   const all = () => data.map(d => Object.assign({ dueRaw: '' }, d));
   run.getAllNotices = () => later(all());
@@ -334,7 +338,10 @@ const loaders = {
   notice: async () => { notices = await call('getNotices', me); },
   handover: async () => { handovers = await call('getHandovers', me); },
   manual: async () => { manuals = await call('getManuals', me); },
-  compose: async () => { await checkMe(); categories = await call('getCategories'); },
+  compose: async () => {
+    await checkMe();
+    [categories, storeList] = await Promise.all([call('getCategories'), call('getStores')]);
+  },
   manage: async () => {
     await checkMe();
     if (!isAdmin || !pin) return;
@@ -523,9 +530,6 @@ function renderCompose() {
   title.value = compose.title;
   const body = el('textarea', { maxlength: '3000', placeholder: '伝えたいこと。URLを貼るとリンクになります', oninput: bind('body') });
   body.value = compose.body;
-  const store = el('select', { onchange: bind('store') },
-    ['全店', ...stores].map(s => el('option', { value: s }, s)));
-  store.value = compose.store;
   const due = el('input', { type: 'date', onchange: bind('due') });
   due.value = compose.due;
   const important = el('input', { type: 'checkbox', onchange: bind('important', 'checked') });
@@ -561,6 +565,27 @@ function renderCompose() {
     categories.map(c => el('button', { class: compose.category === c ? 'on' : '', disabled: busy,
       onclick: () => { compose.category = compose.category === c ? '' : c; render(); } }, c)),
     el('button', { class: 'add', disabled: busy, onclick: addCat }, '＋ 追加'));
+
+  // 共有する店舗：「全店」か、店舗を1つ以上（複数OK）。「＋ 追加」で店舗を増やせる
+  const picked = compose.store === '全店' ? [] : compose.store.split(/[、,，\s]+/).filter(Boolean);
+  const setStores = arr => {
+    const keep = [...storeList, ...picked].filter((s, i, a) => arr.includes(s) && a.indexOf(s) === i);
+    compose.store = keep.length ? keep.join('、') : '全店';
+    render();
+  };
+  const addShop = async () => {
+    const s = (prompt('追加する店舗の名前（20文字まで）') || '').trim();
+    if (!s || busy) return;
+    busy = true; render();
+    try { storeList = await call('addStore', me, pin, s); error = ''; busy = false; setStores([...picked, s]); return; }
+    catch (e) { error = handleAdminError(e); }
+    busy = false; render();
+  };
+  const storeChips = el('div', { class: 'chips' },
+    el('button', { class: picked.length ? '' : 'on', disabled: busy, onclick: () => setStores([]) }, '全店'),
+    storeList.map(s => el('button', { class: picked.includes(s) ? 'on' : '', disabled: busy,
+      onclick: () => setStores(picked.includes(s) ? picked.filter(x => x !== s) : [...picked, s]) }, s)),
+    el('button', { class: 'add', disabled: busy, onclick: addShop }, '＋ 追加'));
 
   const editing = !!compose.id;
   const back = () => { const to = editing ? 'manage' : 'notice'; if (editing) compose = emptyCompose(); go(to); };
@@ -601,9 +626,9 @@ function renderCompose() {
       el('label', {}, '本文'), body,
       el('div', { class: 'tools' }, imgBtn), file,
       el('div', { class: 'hint' }, '画像は本文のカーソルの位置に入ります。URLは本文にそのまま貼ってください'),
-      el('div', { class: 'row' },
-        el('div', {}, el('label', {}, '対象'), store),
-        el('div', {}, el('label', {}, '期限（なくてもOK）'), due)),
+      el('label', {}, '共有する店舗'), storeChips,
+      el('div', { class: 'hint' }, '複数選べます。「全店」はすべての店舗のスタッフに表示されます'),
+      el('label', {}, '期限（なくてもOK）'), due,
       el('label', { class: 'check' }, important, '重要（赤い印を付ける）'),
       el('div', { class: 'actions' },
         el('button', { class: 'btn sub', disabled: busy, onclick: back }, 'もどる'),
