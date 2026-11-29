@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>連絡ボード</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+         background: #f3f4f6; color: #1f2937; font-size: 16px; line-height: 1.6; }
+  .top { position: sticky; top: 0; z-index: 2; background: #fff; border-bottom: 1px solid #e5e7eb; }
+  header { padding: 10px 16px 6px; display: flex; align-items: center; justify-content: space-between; }
+  header h1 { font-size: 18px; margin: 0; }
+  .who { font-size: 14px; color: #4b5563; }
+  .who button { margin-left: 6px; }
+  nav { display: flex; max-width: 640px; margin: 0 auto; }
+  nav button { flex: 1; padding: 10px 4px; border: none; background: none; font-size: 15px; font-weight: 700;
+               color: #6b7280; border-bottom: 3px solid transparent; }
+  nav button.on { color: #1f2937; border-bottom-color: #1f2937; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  .tabs button { flex: 1; padding: 8px; border-radius: 10px; border: 1px solid #d1d5db;
+                 background: #fff; font-size: 14px; font-weight: 600; color: #4b5563; }
+  .tabs button.on { background: #1f2937; color: #fff; border-color: #1f2937; }
+  .count { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 10px;
+           background: #dc2626; color: #fff; font-size: 12px; line-height: 20px; }
+  .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 12px;
+          border: 1px solid #e5e7eb; }
+  .card.important { border-left: 5px solid #dc2626; }
+  .meta { font-size: 13px; color: #6b7280; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .badge { font-size: 12px; padding: 1px 8px; border-radius: 6px; font-weight: 700; }
+  .badge.red { background: #fee2e2; color: #b91c1c; }
+  .badge.gray { background: #f3f4f6; color: #4b5563; }
+  .badge.green { background: #dcfce7; color: #166534; }
+  .badge.yellow { background: #fef9c3; color: #854d0e; }
+  .card h2 { font-size: 17px; margin: 6px 0 8px; }
+  .body { white-space: pre-wrap; word-break: break-word; }
+  .body a { color: #2563eb; }
+  .due { margin-top: 8px; font-size: 14px; color: #b91c1c; font-weight: 600; }
+  .actions { display: flex; gap: 8px; margin-top: 14px; }
+  .btn { flex: 1; padding: 12px; border-radius: 10px; border: none; font-size: 15px; font-weight: 700; }
+  .btn.ok { background: #16a34a; color: #fff; }
+  .btn.main { background: #1f2937; color: #fff; }
+  .btn.q { background: #fff; color: #92400e; border: 1px solid #f59e0b; }
+  .btn.sub { background: #e5e7eb; color: #374151; }
+  .btn:disabled { opacity: .5; }
+  textarea, input[type=search] { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #d1d5db;
+             font-size: 16px; font-family: inherit; background: #fff; }
+  textarea { margin-top: 10px; min-height: 90px; }
+  .mycomment { margin-top: 10px; padding: 8px 10px; background: #fefce8; border-radius: 8px; font-size: 14px; }
+  .empty { text-align: center; color: #6b7280; padding: 40px 0; }
+  .note { font-size: 13px; color: #6b7280; margin: 4px 0 12px; }
+  .login { background: #fff; border-radius: 12px; padding: 20px; border: 1px solid #e5e7eb; }
+  .login select { width: 100%; padding: 12px; font-size: 16px; border-radius: 8px; border: 1px solid #d1d5db;
+                  margin: 12px 0; background: #fff; }
+  .msg { padding: 12px; border-radius: 8px; background: #fee2e2; color: #991b1b; margin-bottom: 12px; }
+  .loading { text-align: center; color: #6b7280; padding: 40px 0; }
+  .linkbtn { background: none; border: none; color: #2563eb; font-size: 14px; padding: 0; }
+  .ho-head { display: flex; justify-content: space-between; font-size: 13px; color: #6b7280; margin-bottom: 4px; }
+  .ho-head b { color: #1f2937; font-size: 15px; }
+  .cat { font-size: 14px; font-weight: 700; color: #4b5563; margin: 18px 0 8px; }
+  details { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; margin-bottom: 8px; }
+  summary { padding: 12px 14px; font-weight: 700; cursor: pointer; list-style: none; position: relative; padding-right: 34px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: '＋'; position: absolute; right: 14px; color: #9ca3af; }
+  details[open] summary::after { content: '－'; }
+  details .body { padding: 0 14px 14px; }
+</style>
+</head>
+<body>
+<div class="top">
+  <header>
+    <h1>連絡ボード</h1>
+    <div class="who" id="who"></div>
+  </header>
+  <nav id="nav"></nav>
+</div>
+<main id="app"><div class="loading">読み込み中…</div></main>
+
+<script>
+const KEY = 'renraku_board_name';
+let me = localStorage.getItem(KEY) || '';
+let view = 'notice';          // notice / handover / manual
+let notices = null, handovers = null, manuals = null;
+let tab = 'todo';
+let openQ = '';               // 質問欄を開いている連絡ID
+let draft = '';               // 申し送りの下書き
+let query = '';               // マニュアル検索
+let busy = false;
+let error = '';
+
+const app = document.getElementById('app');
+const who = document.getElementById('who');
+const nav = document.getElementById('nav');
+
+/* ---- サーバー呼び出し ----
+ * Google上で開いたとき：google.script.run を使う
+ * GitHub Pages などで開いたとき：API_URL にPOSTする（Googleのログイン状態に左右されない）
+ * パソコンでファイルを直接開いたとき：見本データで動く
+ */
+const API_URL = 'https://script.google.com/macros/s/AKfycbwE7KlCIL4TvCPJAR1T6lxaXMEXJsGDNEYmDDyYInVG6j-vGvjbpr70VsELdY9ZIDrVZQ/exec';
+const inGas = !!(window.google && google.script);
+const useApi = !inGas && location.protocol.startsWith('http');
+
+async function call(fn, ...args) {
+  if (useApi) {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ fn, args }),
+    });
+    const out = await res.json();
+    if (!out.ok) throw new Error(out.error);
+    return out.data;
+  }
+  return new Promise((resolve, reject) => {
+    google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args);
+  });
+}
+if (!inGas && !useApi) {
+  const staff = [{ name: '山田', store: 'A店' }, { name: '佐藤', store: 'B店' }];
+  const data = [
+    { id: '2', date: '11/28', store: '全店', important: true, title: '年末年始の営業時間', body: '12/31は18時閉店、1/1は休業です。', due: '12/10', status: '', comment: '' },
+    { id: '1', date: '11/20', store: 'A店', important: false, title: 'シューズの置き場所', body: '受付裏の棚に移動しました。', due: '', status: '', comment: '' },
+  ];
+  const ho = [{ at: '11/29(土) 21:10', name: '佐藤', body: 'レジ横の電球が切れかけています。\n替えは倉庫の上の棚です。' }];
+  const man = [
+    { cat: '開店・閉店', title: '開店の手順', body: '1. 鍵を開ける\n2. レジを立ち上げる\n詳しくは https://example.com', store: '全店' },
+    { cat: '開店・閉店', title: '閉店の手順', body: '1. レジ締め\n2. 施錠', store: '全店' },
+    { cat: 'ルール', title: '休憩の取り方', body: '6時間以上の勤務で45分。', store: 'A店' },
+  ];
+  const run = {};
+  let ok;
+  const later = v => setTimeout(() => ok(JSON.parse(JSON.stringify(v))), 200);
+  run.withSuccessHandler = f => { ok = f; return run; };
+  run.withFailureHandler = () => run;
+  run.getStaff = () => later(staff);
+  run.getNotices = () => later(data);
+  run.getManuals = () => later(man);
+  run.getHandovers = () => later(ho);
+  run.postHandover = (n, b) => { ho.unshift({ at: '今', name: n, body: b }); later(ho); };
+  run.ack = (id, n, s, c) => { const d = data.find(x => x.id === id); d.status = s; d.comment = c; later(data); };
+  window.google = { script: { run } };
+}
+
+/* ---- 部品 ---- */
+function el(tag, attrs = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : String(c));
+  return e;
+}
+
+/** 本文（URLはリンクにする） */
+function textBody(text, cls = 'body') {
+  const box = el('div', { class: cls });
+  String(text).split(/(https?:\/\/[^\s　]+)/g).forEach((part, i) => {
+    if (i % 2) box.append(el('a', { href: part, target: '_blank', rel: 'noopener' }, part));
+    else if (part) box.append(part);
+  });
+  return box;
+}
+
+function show(...nodes) { app.replaceChildren(...nodes.flat().filter(Boolean)); }
+function loading() { show(el('div', { class: 'loading' }, '読み込み中…')); }
+
+/* ---- ログイン ---- */
+function renderWho() {
+  who.replaceChildren();
+  if (me) who.append(me + ' さん', el('button', { class: 'linkbtn', onclick: logout }, '名前を変更'));
+}
+
+async function showLogin() {
+  me = ''; notices = handovers = manuals = null;
+  renderWho(); nav.replaceChildren();
+  loading();
+  let staff;
+  try { staff = await call('getStaff'); }
+  catch (e) { show(el('div', { class: 'msg' }, '読み込みに失敗しました。通信環境を確認して再読み込みしてください。')); return; }
+  const stores = [...new Set(staff.map(s => s.store))];
+  const select = el('select', {},
+    el('option', { value: '' }, '名前を選んでください'),
+    stores.map(st => el('optgroup', { label: st || '店舗未設定' },
+      staff.filter(s => s.store === st).map(s => el('option', { value: s.name }, s.name)))));
+  const start = el('button', { class: 'btn ok', style: 'width:100%', onclick: () => {
+    if (!select.value) return;
+    me = select.value; localStorage.setItem(KEY, me); go('notice');
+  } }, 'はじめる');
+  show(el('div', { class: 'login' },
+    el('h2', { style: 'margin:0;font-size:17px' }, 'あなたの名前を選んでください'),
+    el('div', { class: 'meta' }, '次回からは自動で表示されます'),
+    select, start));
+}
+
+function logout() { localStorage.removeItem(KEY); showLogin(); }
+
+/* ---- 画面切り替え ---- */
+function renderNav() {
+  const todo = notices ? notices.filter(n => n.status !== '理解').length : 0;
+  const item = (key, label, badge) => el('button', { class: view === key ? 'on' : '', onclick: () => go(key) },
+    label, badge ? el('span', { class: 'count' }, badge) : null);
+  nav.replaceChildren(item('notice', '連絡', todo), item('handover', '申し送り'), item('manual', 'マニュアル'));
+}
+
+const loaders = {
+  notice: async () => { notices = await call('getNotices', me); },
+  handover: async () => { handovers = await call('getHandovers', me); },
+  manual: async () => { manuals = await call('getManuals', me); },
+};
+
+async function go(next) {
+  view = next; error = ''; openQ = '';
+  renderWho(); renderNav();
+  window.scrollTo(0, 0);
+  loading();
+  try {
+    await loaders[view]();
+    if (view !== 'notice' && notices === null) loaders.notice().then(renderNav).catch(() => {});
+  } catch (e) {
+    if (String(e && e.message || e).includes('名前が見つかりません')) { logout(); return; }
+    error = '読み込みに失敗しました。再読み込みしてください。';
+  }
+  render();
+}
+
+function render() {
+  renderNav();
+  if (view === 'notice') renderNotices();
+  else if (view === 'handover') renderHandovers();
+  else renderManuals();
+}
+
+/* ---- 連絡 ---- */
+async function sendAck(id, status, comment) {
+  if (busy) return;
+  busy = true; render();
+  try { notices = await call('ack', id, me, status, comment || ''); openQ = ''; error = ''; }
+  catch (e) { error = '送信できませんでした。もう一度押してください。'; }
+  busy = false; render();
+}
+
+function noticeCard(n) {
+  const statusBadge = n.status === '理解' ? el('span', { class: 'badge green' }, '理解済み')
+    : n.status === '質問' ? el('span', { class: 'badge yellow' }, '質問中') : null;
+  const c = el('div', { class: 'card' + (n.important ? ' important' : '') },
+    el('div', { class: 'meta' },
+      n.important && el('span', { class: 'badge red' }, '重要'),
+      el('span', { class: 'badge gray' }, n.store),
+      el('span', {}, n.date + ' 掲載'),
+      statusBadge),
+    el('h2', {}, n.title),
+    textBody(n.body),
+    n.due && el('div', { class: 'due' }, '期限：' + n.due),
+    n.status === '質問' && n.comment && el('div', { class: 'mycomment' }, 'あなたの質問：' + n.comment));
+
+  if (openQ === n.id) {
+    const ta = el('textarea', { placeholder: '分からないところを書いてください（空欄でもOK）', maxlength: '500' });
+    c.append(ta, el('div', { class: 'actions' },
+      el('button', { class: 'btn sub', disabled: busy, onclick: () => { openQ = ''; render(); } }, 'やめる'),
+      el('button', { class: 'btn q', disabled: busy, onclick: () => sendAck(n.id, '質問', ta.value) }, '質問を送る')));
+    setTimeout(() => ta.focus(), 0);
+  } else if (n.status !== '理解') {
+    c.append(el('div', { class: 'actions' },
+      el('button', { class: 'btn ok', disabled: busy, onclick: () => sendAck(n.id, '理解') }, '理解しました'),
+      n.status !== '質問' && el('button', { class: 'btn q', disabled: busy, onclick: () => { openQ = n.id; render(); } }, '質問あり')));
+  }
+  return c;
+}
+
+function renderNotices() {
+  const all = notices || [];
+  const todo = all.filter(n => n.status !== '理解');
+  const done = all.filter(n => n.status === '理解');
+  const list = tab === 'todo' ? todo : done;
+  show(
+    error && el('div', { class: 'msg' }, error),
+    el('div', { class: 'tabs' },
+      el('button', { class: tab === 'todo' ? 'on' : '', onclick: () => { tab = 'todo'; render(); } },
+        '未確認', todo.length ? el('span', { class: 'count' }, todo.length) : null),
+      el('button', { class: tab === 'done' ? 'on' : '', onclick: () => { tab = 'done'; render(); } }, '確認済み')),
+    list.length ? list.map(noticeCard)
+      : el('div', { class: 'empty' }, tab === 'todo' ? '未確認の連絡はありません。おつかれさまです！' : 'まだありません'));
+}
+
+/* ---- 申し送り ---- */
+async function sendHandover() {
+  if (busy || !draft.trim()) return;
+  busy = true; render();
+  try { handovers = await call('postHandover', me, draft); draft = ''; error = ''; }
+  catch (e) { error = '書き込めませんでした。もう一度押してください。'; }
+  busy = false; render();
+}
+
+function renderHandovers() {
+  const ta = el('textarea', { placeholder: '次に出勤する人へ伝えたいこと\n（例）○○さんから電話あり。明日折り返し予定', maxlength: '1000',
+    oninput: e => { draft = e.target.value; btn.disabled = busy || !draft.trim(); } });
+  ta.value = draft;
+  const btn = el('button', { class: 'btn main', disabled: busy || !draft.trim(), onclick: sendHandover },
+    busy ? '書き込み中…' : '書き込む');
+  const list = handovers || [];
+  show(
+    error && el('div', { class: 'msg' }, error),
+    el('div', { class: 'card' }, el('div', { style: 'font-weight:700' }, '申し送りを書く'), ta,
+      el('div', { class: 'actions' }, btn)),
+    el('div', { class: 'note' }, '同じ店舗の、直近の申し送りを新しい順に表示しています'),
+    list.length ? list.map(h => el('div', { class: 'card' },
+      el('div', { class: 'ho-head' }, el('b', {}, h.name), el('span', {}, h.at)),
+      textBody(h.body)))
+      : el('div', { class: 'empty' }, 'まだ申し送りはありません'));
+}
+
+/* ---- マニュアル ---- */
+function renderManuals() {
+  const box = el('div');
+  const search = el('input', { type: 'search', placeholder: 'キーワードで探す', oninput: e => { query = e.target.value; fill(); } });
+  search.value = query;
+  function fill() {
+    const q = query.trim().toLowerCase();
+    const list = (manuals || []).filter(m => !q || (m.cat + m.title + m.body).toLowerCase().includes(q));
+    if (!list.length) { box.replaceChildren(el('div', { class: 'empty' }, q ? '見つかりませんでした' : 'まだマニュアルはありません')); return; }
+    const cats = [...new Set(list.map(m => m.cat))];
+    box.replaceChildren(...cats.flatMap(cat => [
+      el('div', { class: 'cat' }, cat),
+      ...list.filter(m => m.cat === cat).map(m => el('details', { open: !!q },
+        el('summary', {}, m.title, m.store !== '全店' ? el('span', { class: 'badge gray', style: 'margin-left:8px' }, m.store) : null),
+        textBody(m.body))),
+    ]));
+  }
+  fill();
+  show(error && el('div', { class: 'msg' }, error), search, box);
+}
+
+me ? go('notice') : showLogin();
+</script>
+</body>
+</html>
