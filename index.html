@@ -61,6 +61,9 @@
   .ho-head { display: flex; justify-content: space-between; font-size: 13px; color: #6b7280; margin-bottom: 4px; }
   .ho-head b { color: #1f2937; font-size: 15px; }
   .cat { font-size: 14px; font-weight: 700; color: #4b5563; margin: 18px 0 8px; }
+  .group { margin: 22px 0 4px; padding: 8px 12px; border-radius: 8px; font-weight: 700; font-size: 15px;
+           background: #1f2937; color: #fff; }
+  .group.common { background: #e5e7eb; color: #1f2937; }
   details { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; margin-bottom: 8px; }
   summary { padding: 12px 14px; font-weight: 700; cursor: pointer; list-style: none; position: relative; padding-right: 34px; }
   summary::-webkit-details-marker { display: none; }
@@ -344,13 +347,21 @@ function renderManuals() {
     const q = query.trim().toLowerCase();
     const list = (manuals || []).filter(m => !q || (m.cat + m.title + m.body).toLowerCase().includes(q));
     if (!list.length) { box.replaceChildren(el('div', { class: 'empty' }, q ? '見つかりませんでした' : 'まだマニュアルはありません')); return; }
-    const cats = [...new Set(list.map(m => m.cat))];
-    box.replaceChildren(...cats.flatMap(cat => [
-      el('div', { class: 'cat' }, cat),
-      ...list.filter(m => m.cat === cat).map(m => el('details', { open: !!q },
-        el('summary', {}, m.title, m.store !== '全店' ? el('span', { class: 'badge gray', style: 'margin-left:8px' }, m.store) : null),
-        textBody(m.body))),
-    ]));
+    // 「全店共通」→ 各店舗 の順に見出しを分け、その中をカテゴリごとに並べる
+    const storeOf = m => (!m.store || m.store === '全店') ? '全店共通' : m.store;
+    const stores = [...new Set(list.map(storeOf))].sort((a, b) => (a === '全店共通' ? -1 : b === '全店共通' ? 1 : 0));
+    box.replaceChildren(...stores.flatMap(st => {
+      const inStore = list.filter(m => storeOf(m) === st);
+      const cats = [...new Set(inStore.map(m => m.cat))];
+      return [
+        el('div', { class: 'group' + (st === '全店共通' ? ' common' : '') }, st === '全店共通' ? '全店共通' : st + 'のマニュアル'),
+        ...cats.flatMap(cat => [
+          el('div', { class: 'cat' }, cat),
+          ...inStore.filter(m => m.cat === cat).map(m => el('details', { open: !!q },
+            el('summary', {}, m.title), textBody(m.body))),
+        ]),
+      ];
+    }));
   }
   fill();
   show(error && el('div', { class: 'msg' }, error), search, box);
