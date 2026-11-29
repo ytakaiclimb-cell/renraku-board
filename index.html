@@ -49,7 +49,13 @@
   textarea, input[type=search] { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #d1d5db;
              font-size: 16px; font-family: inherit; background: #fff; }
   textarea { margin-top: 10px; min-height: 90px; }
-  .mycomment { margin-top: 10px; padding: 8px 10px; background: #fefce8; border-radius: 8px; font-size: 14px; }
+  .badge.blue { background: #dbeafe; color: #1e40af; }
+  .qa { margin-top: 12px; border-radius: 10px; overflow: hidden; border: 1px solid #e5e7eb; font-size: 14px; }
+  .qa .q { padding: 8px 10px; background: #fefce8; }
+  .qa .a { padding: 8px 10px; background: #eff6ff; border-top: 1px solid #dbeafe; }
+  .qa .label { font-weight: 700; font-size: 12px; color: #6b7280; display: block; }
+  .qa .a .label { color: #1e40af; }
+  .qa .wait { padding: 6px 10px; background: #f9fafb; color: #6b7280; font-size: 13px; border-top: 1px solid #e5e7eb; }
   .empty { text-align: center; color: #6b7280; padding: 40px 0; }
   .note { font-size: 13px; color: #6b7280; margin: 4px 0 12px; }
   .login { background: #fff; border-radius: 12px; padding: 20px; border: 1px solid #e5e7eb; }
@@ -70,6 +76,23 @@
   summary::after { content: '＋'; position: absolute; right: 14px; color: #9ca3af; }
   details[open] summary::after { content: '－'; }
   details .body { padding: 0 14px 14px; }
+  .newbtn { width: 100%; margin-bottom: 14px; padding: 12px; border-radius: 10px; border: 2px dashed #9ca3af;
+            background: #fff; font-size: 15px; font-weight: 700; color: #1f2937; }
+  .form label { display: block; font-size: 14px; font-weight: 700; margin: 14px 0 4px; }
+  .form label:first-child { margin-top: 0; }
+  .form input[type=text], .form input[type=password], .form input[type=date], .form select {
+    width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #d1d5db; font-size: 16px; font-family: inherit; background: #fff; }
+  .form textarea { margin-top: 0; min-height: 160px; }
+  .form .row { display: flex; gap: 10px; }
+  .form .row > div { flex: 1; }
+  .form .check { display: flex; align-items: center; gap: 8px; font-weight: 700; margin-top: 14px; font-size: 15px; }
+  .form .check input { width: 20px; height: 20px; }
+  .tools { display: flex; gap: 8px; margin-top: 8px; }
+  .tools .btn { flex: none; padding: 8px 12px; font-size: 14px; }
+  .hint { font-size: 13px; color: #6b7280; margin-top: 4px; }
+  .ok-msg { padding: 12px; border-radius: 8px; background: #dcfce7; color: #166534; margin-bottom: 12px; }
+  .btn.line { background: #06c755; color: #fff; text-align: center; text-decoration: none; display: block; margin-top: 8px; }
+  .preview-label { font-size: 13px; font-weight: 700; color: #6b7280; margin: 18px 0 6px; }
 </style>
 </head>
 <body>
@@ -93,6 +116,15 @@ let draft = '';               // 申し送りの下書き
 let query = '';               // マニュアル検索
 let busy = false;
 let error = '';
+let notice = '';              // 完了メッセージ
+const ADMIN_KEY = 'renraku_board_admin', PIN_KEY = 'renraku_board_pin';
+let isAdmin = localStorage.getItem(ADMIN_KEY) === '1';
+let pin = localStorage.getItem(PIN_KEY) || '';
+let stores = [];
+let staffChecked = false;
+const emptyCompose = () => ({ title: '', body: '', store: '全店', important: false, due: '' });
+let compose = emptyCompose();
+let uploading = false;
 
 const app = document.getElementById('app');
 const who = document.getElementById('who');
@@ -123,7 +155,7 @@ async function call(fn, ...args) {
   });
 }
 if (!inGas && !useApi) {
-  const staff = [{ name: '山田', store: 'A店' }, { name: '佐藤', store: 'B店' }];
+  const staff = [{ name: '山田', store: 'A店', admin: true }, { name: '佐藤', store: 'B店', admin: false }];
   const data = [
     { id: '2', date: '11/28', store: '全店', important: true, title: '年末年始の営業時間', body: '12/31は18時閉店、1/1は休業です。', due: '12/10', status: '', comment: '' },
     { id: '1', date: '11/20', store: 'A店', important: false, title: 'シューズの置き場所', body: '受付裏の棚に移動しました。', due: '', status: '', comment: '' },
@@ -136,7 +168,7 @@ if (!inGas && !useApi) {
   ];
   const run = {};
   let ok;
-  const later = v => setTimeout(() => ok(JSON.parse(JSON.stringify(v))), 200);
+  const later = v => { const f = ok; setTimeout(() => f(JSON.parse(JSON.stringify(v))), 200); };
   run.withSuccessHandler = f => { ok = f; return run; };
   run.withFailureHandler = () => run;
   run.getStaff = () => later(staff);
@@ -144,7 +176,20 @@ if (!inGas && !useApi) {
   run.getManuals = () => later(man);
   run.getHandovers = () => later(ho);
   run.postHandover = (n, b) => { ho.unshift({ at: '今', name: n, body: b }); later(ho); };
-  run.ack = (id, n, s, c) => { const d = data.find(x => x.id === id); d.status = s; d.comment = c; later(data); };
+  run.ack = (id, n, s, c) => {
+    const d = data.find(x => x.id === id); d.status = s;
+    if (s === '質問') { d.asked = true; d.comment = c; d.answer = ''; }
+    later(data);
+  };
+  run.checkAdmin = (n, p) => later(true);
+  run.postNotice = (n, p, x) => {
+    data.unshift({ id: String(data.length + 1), date: '今', store: x.store, important: x.important, title: x.title,
+      body: x.body, due: x.due, status: '', asked: false, comment: '', answer: '' });
+    later(data);
+  };
+  run.uploadImage = () => later('https://example.com/sample.jpg');
+  // 見本：回答が付いた質問
+  Object.assign(data[1], { status: '質問', asked: true, comment: 'どの棚ですか？', answer: '受付裏の、一番上の段です。\n写真：https://example.com/shelf' });
   window.google = { script: { run } };
 }
 
@@ -213,7 +258,8 @@ async function showLogin() {
       staff.filter(s => s.store === st).map(s => el('option', { value: s.name }, s.name)))));
   const start = el('button', { class: 'btn ok', style: 'width:100%', onclick: () => {
     if (!select.value) return;
-    me = select.value; localStorage.setItem(KEY, me); go('notice');
+    me = select.value; localStorage.setItem(KEY, me);
+    setMe(staff); go('notice');
   } }, 'はじめる');
   show(el('div', { class: 'login' },
     el('h2', { style: 'margin:0;font-size:17px' }, 'あなたの名前を選んでください'),
@@ -221,7 +267,34 @@ async function showLogin() {
     select, start));
 }
 
-function logout() { localStorage.removeItem(KEY); showLogin(); }
+function logout() {
+  [KEY, ADMIN_KEY, PIN_KEY].forEach(k => localStorage.removeItem(k));
+  isAdmin = false; pin = ''; staffChecked = false;
+  showLogin();
+}
+
+/** 従業員一覧から、自分が管理者かどうかと店舗の一覧を覚える */
+function setMe(staff) {
+  const mine = staff.find(s => s.name === me);
+  isAdmin = !!(mine && mine.admin);
+  localStorage.setItem(ADMIN_KEY, isAdmin ? '1' : '0');
+  if (!isAdmin) { pin = ''; localStorage.removeItem(PIN_KEY); }
+  stores = [...new Set(staff.map(s => s.store).filter(Boolean))];
+  staffChecked = true;
+}
+
+/** 起動時に1回だけ、管理者かどうかを確かめ直す（画面には待たせない） */
+let staffPromise = null;
+function checkMe() {
+  if (staffChecked) return Promise.resolve();
+  if (!staffPromise) {
+    staffPromise = call('getStaff')
+      .then(staff => { setMe(staff); if (view === 'notice') render(); })
+      .catch(() => {})
+      .finally(() => { staffPromise = null; });
+  }
+  return staffPromise;
+}
 
 /* ---- 画面切り替え ---- */
 function renderNav() {
@@ -235,10 +308,13 @@ const loaders = {
   notice: async () => { notices = await call('getNotices', me); },
   handover: async () => { handovers = await call('getHandovers', me); },
   manual: async () => { manuals = await call('getManuals', me); },
+  compose: async () => { await checkMe(); },
 };
 
-async function go(next) {
+async function go(next, keepNotice) {
   view = next; error = ''; openQ = '';
+  if (!keepNotice) notice = '';
+  checkMe();
   renderWho(); renderNav();
   window.scrollTo(0, 0);
   loading();
@@ -256,6 +332,7 @@ function render() {
   renderNav();
   if (view === 'notice') renderNotices();
   else if (view === 'handover') renderHandovers();
+  else if (view === 'compose') renderCompose();
   else renderManuals();
 }
 
@@ -268,8 +345,20 @@ async function sendAck(id, status, comment) {
   busy = false; render();
 }
 
+/** 自分の質問と、管理者からの回答 */
+function qaBox(n) {
+  if (!n.asked) return null;
+  return el('div', { class: 'qa' },
+    el('div', { class: 'q' }, el('span', { class: 'label' }, 'あなたの質問'), n.comment || '（コメントなし）'),
+    n.answer
+      ? el('div', { class: 'a' }, el('span', { class: 'label' }, '回答'), textBody(n.answer))
+      : n.status === '質問' && el('div', { class: 'wait' }, '回答待ちです。回答が来たらここに表示されます'));
+}
+
 function noticeCard(n) {
+  const answered = n.status === '質問' && n.answer;
   const statusBadge = n.status === '理解' ? el('span', { class: 'badge green' }, '理解済み')
+    : answered ? el('span', { class: 'badge blue' }, '回答あり')
     : n.status === '質問' ? el('span', { class: 'badge yellow' }, '質問中') : null;
   const c = el('div', { class: 'card' + (n.important ? ' important' : '') },
     el('div', { class: 'meta' },
@@ -280,7 +369,7 @@ function noticeCard(n) {
     el('h2', {}, n.title),
     textBody(n.body),
     n.due && el('div', { class: 'due' }, '期限：' + n.due),
-    n.status === '質問' && n.comment && el('div', { class: 'mycomment' }, 'あなたの質問：' + n.comment));
+    qaBox(n));
 
   if (openQ === n.id) {
     const ta = el('textarea', { placeholder: '分からないところを書いてください（空欄でもOK）', maxlength: '500' });
@@ -291,7 +380,8 @@ function noticeCard(n) {
   } else if (n.status !== '理解') {
     c.append(el('div', { class: 'actions' },
       el('button', { class: 'btn ok', disabled: busy, onclick: () => sendAck(n.id, '理解') }, '理解しました'),
-      n.status !== '質問' && el('button', { class: 'btn q', disabled: busy, onclick: () => { openQ = n.id; render(); } }, '質問あり')));
+      (n.status !== '質問' || answered) && el('button', { class: 'btn q', disabled: busy, onclick: () => { openQ = n.id; render(); } },
+        answered ? 'もう一度質問' : '質問あり')));
   }
   return c;
 }
@@ -303,12 +393,153 @@ function renderNotices() {
   const list = tab === 'todo' ? todo : done;
   show(
     error && el('div', { class: 'msg' }, error),
+    notice && el('div', { class: 'ok-msg' }, notice,
+      el('a', { class: 'btn line', target: '_blank', rel: 'noopener',
+        href: 'https://line.me/R/share?text=' + encodeURIComponent('連絡ボードに新しい連絡があります\n' + location.href.split('#')[0]) },
+        'LINEで知らせる')),
+    isAdmin && el('button', { class: 'newbtn', onclick: () => go('compose') }, '＋ 連絡を作る'),
     el('div', { class: 'tabs' },
       el('button', { class: tab === 'todo' ? 'on' : '', onclick: () => { tab = 'todo'; render(); } },
         '未確認', todo.length ? el('span', { class: 'count' }, todo.length) : null),
       el('button', { class: tab === 'done' ? 'on' : '', onclick: () => { tab = 'done'; render(); } }, '確認済み')),
     list.length ? list.map(noticeCard)
       : el('div', { class: 'empty' }, tab === 'todo' ? '未確認の連絡はありません。おつかれさまです！' : 'まだありません'));
+}
+
+/* ---- 連絡を作る（管理者だけ） ---- */
+
+/** 写真を長辺1600pxのJPEGに縮めて、base64で返す（通信量を減らすため） */
+function shrinkImage(file, max = 1600) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); // 透明部分は白に
+      g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('画像を読み込めませんでした。')); };
+    img.src = url;
+  });
+}
+
+/** 合言葉が違うと言われたら、入れ直してもらう */
+function handleAdminError(e) {
+  const m = String(e && e.message || e);
+  if (m.includes('合言葉')) { pin = ''; localStorage.removeItem(PIN_KEY); }
+  return m.includes('合言葉') || m.includes('タイトル') || m.includes('画像') ? m : '送信できませんでした。もう一度押してください。';
+}
+
+function renderPinForm() {
+  const input = el('input', { type: 'password', autocomplete: 'off', placeholder: '合言葉' });
+  const submit = async () => {
+    const p = input.value.trim();
+    if (!p || busy) return;
+    busy = true; render();
+    try { await call('checkAdmin', me, p); pin = p; localStorage.setItem(PIN_KEY, p); error = ''; }
+    catch (e) { error = handleAdminError(e); }
+    busy = false; render();
+  };
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+  show(
+    error && el('div', { class: 'msg' }, error),
+    el('div', { class: 'card form' },
+      el('label', {}, '管理者の合言葉'),
+      input,
+      el('div', { class: 'hint' }, '最初の1回だけ入力します（この端末に保存されます）'),
+      el('div', { class: 'actions' },
+        el('button', { class: 'btn sub', onclick: () => go('notice') }, 'もどる'),
+        el('button', { class: 'btn main', disabled: busy, onclick: submit }, busy ? '確認中…' : '確認'))));
+  setTimeout(() => input.focus(), 0);
+}
+
+function renderCompose() {
+  if (!isAdmin) {
+    show(el('div', { class: 'msg' }, '連絡を作れるのは管理者だけです。'),
+      el('button', { class: 'btn sub', style: 'width:100%', onclick: () => go('notice') }, 'もどる'));
+    return;
+  }
+  if (!pin) { renderPinForm(); return; }
+
+  const preview = el('div');
+  const updatePreview = () => {
+    preview.replaceChildren(el('div', { class: 'card' + (compose.important ? ' important' : '') },
+      el('div', { class: 'meta' },
+        compose.important && el('span', { class: 'badge red' }, '重要'),
+        el('span', { class: 'badge gray' }, compose.store)),
+      el('h2', {}, compose.title || '（タイトル）'),
+      textBody(compose.body || '（本文）'),
+      compose.due && el('div', { class: 'due' }, '期限：' + compose.due.slice(5).replace('-', '/').replace(/^0/, ''))));
+  };
+  const bind = (key, prop = 'value') => e => { compose[key] = e.target[prop]; updatePreview(); };
+
+  const title = el('input', { type: 'text', maxlength: '100', placeholder: '例）12/3はセット日です', oninput: bind('title') });
+  title.value = compose.title;
+  const body = el('textarea', { maxlength: '3000', placeholder: '伝えたいこと。URLを貼るとリンクになります', oninput: bind('body') });
+  body.value = compose.body;
+  const store = el('select', { onchange: bind('store') },
+    ['全店', ...stores].map(s => el('option', { value: s }, s)));
+  store.value = compose.store;
+  const due = el('input', { type: 'date', onchange: bind('due') });
+  due.value = compose.due;
+  const important = el('input', { type: 'checkbox', onchange: bind('important', 'checked') });
+  important.checked = compose.important;
+
+  // 画像：選ぶ → 縮める → ドライブに保存 → 本文のカーソル位置にリンクを入れる
+  const file = el('input', { type: 'file', accept: 'image/*', style: 'display:none' });
+  file.addEventListener('change', async () => {
+    const f = file.files[0];
+    if (!f || uploading) return;
+    const at = body.selectionStart ?? compose.body.length;
+    uploading = true; error = ''; render();
+    try {
+      const url = await call('uploadImage', me, pin, await shrinkImage(f), 'image/jpeg');
+      const before = compose.body.slice(0, at), after = compose.body.slice(at);
+      compose.body = before + (before && !before.endsWith('\n') ? '\n' : '') + url + '\n' + after.replace(/^\n/, '');
+    } catch (e) { error = handleAdminError(e); }
+    uploading = false; render();
+  });
+  const imgBtn = el('button', { class: 'btn sub', disabled: uploading || busy, onclick: () => file.click() },
+    uploading ? '画像を保存中…' : '📷 画像を追加');
+
+  const submit = async () => {
+    if (busy || uploading) return;
+    if (!compose.title.trim()) { error = 'タイトルを書いてください。'; render(); return; }
+    if (!confirm('「' + compose.store + '」のスタッフに掲載します。よろしいですか？')) return;
+    busy = true; render();
+    try {
+      notices = await call('postNotice', me, pin, compose);
+      compose = emptyCompose(); tab = 'todo';
+      notice = '掲載しました。LINEでみんなに知らせましょう。';
+      busy = false;
+      go('notice', true);
+      return;
+    } catch (e) { error = handleAdminError(e); }
+    busy = false; render();
+  };
+
+  updatePreview();
+  show(
+    error && el('div', { class: 'msg' }, error),
+    el('div', { class: 'card form' },
+      el('label', {}, 'タイトル'), title,
+      el('label', {}, '本文'), body,
+      el('div', { class: 'tools' }, imgBtn), file,
+      el('div', { class: 'hint' }, '画像は本文のカーソルの位置に入ります。URLは本文にそのまま貼ってください'),
+      el('div', { class: 'row' },
+        el('div', {}, el('label', {}, '対象'), store),
+        el('div', {}, el('label', {}, '期限（なくてもOK）'), due)),
+      el('label', { class: 'check' }, important, '重要（赤い印を付ける）'),
+      el('div', { class: 'actions' },
+        el('button', { class: 'btn sub', disabled: busy, onclick: () => go('notice') }, 'もどる'),
+        el('button', { class: 'btn ok', disabled: busy || uploading, onclick: submit }, busy ? '掲載中…' : '掲載する'))),
+    el('div', { class: 'preview-label' }, 'スタッフにはこう見えます'),
+    preview);
 }
 
 /* ---- 申し送り ---- */
