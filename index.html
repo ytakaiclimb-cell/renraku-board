@@ -36,6 +36,8 @@
   .card h2 { font-size: 17px; margin: 6px 0 8px; }
   .body { white-space: pre-wrap; word-break: break-word; }
   .body a { color: #2563eb; }
+  .body .imglink { display: block; margin: 6px 0; }
+  .body img { display: block; max-width: 100%; height: auto; border-radius: 8px; border: 1px solid #e5e7eb; }
   .due { margin-top: 8px; font-size: 14px; color: #b91c1c; font-weight: 600; }
   .actions { display: flex; gap: 8px; margin-top: 14px; }
   .btn { flex: 1; padding: 12px; border-radius: 10px; border: none; font-size: 15px; font-weight: 700; }
@@ -155,12 +157,32 @@ function el(tag, attrs = {}, ...children) {
   return e;
 }
 
-/** 本文（URLはリンクにする） */
+/** 画像として表示するURLなら、表示用のURLを返す（Googleドライブ・Notion・画像ファイル） */
+function imageSrc(url) {
+  const m = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]+)/);
+  if (m) return 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w1200';
+  if (/\.(jpe?g|png|gif|webp)(\?|$)|notion\.site\/image\/|googleusercontent\.com\//i.test(url)) return url;
+  return null;
+}
+
+/** 本文（URLはリンクに、画像のURLは画像にする） */
 function textBody(text, cls = 'body') {
   const box = el('div', { class: cls });
-  String(text).split(/(https?:\/\/[^\s　]+)/g).forEach((part, i) => {
-    if (i % 2) box.append(el('a', { href: part, target: '_blank', rel: 'noopener' }, part));
-    else if (part) box.append(part);
+  const parts = String(text).split(/(https?:\/\/[^\s　]+)/g);
+  parts.forEach((part, i) => {
+    if (i % 2) {
+      const src = imageSrc(part);
+      box.append(src
+        ? el('a', { href: part, target: '_blank', rel: 'noopener', class: 'imglink' },
+            el('img', { src, loading: 'lazy', alt: '画像' }))
+        : el('a', { href: part, target: '_blank', rel: 'noopener' }, part));
+    } else if (part) {
+      // 画像の前後の改行は詰める（画像自体が1行分の幅を取るため）
+      let t = part;
+      if (i > 0 && imageSrc(parts[i - 1])) t = t.replace(/^\n/, '');
+      if (i < parts.length - 1 && imageSrc(parts[i + 1])) t = t.replace(/\n$/, '');
+      if (t) box.append(t);
+    }
   });
   return box;
 }
