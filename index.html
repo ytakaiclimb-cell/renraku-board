@@ -104,6 +104,17 @@
   .snippet { color: #4b5563; font-size: 14px; white-space: pre-wrap; word-break: break-word;
              display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .form-title { font-size: 17px; margin: 0 0 12px; }
+  .btn.no { background: #fff; color: #4b5563; border: 1px solid #d1d5db; }
+  .btn.time { background: #fff; color: #1e40af; border: 1px solid #93c5fd; }
+  .actions.shift { flex-wrap: wrap; }
+  .actions.shift .btn { min-width: 30%; }
+  .myreply { margin-top: 12px; padding: 10px; border-radius: 10px; background: #f9fafb; border: 1px solid #e5e7eb; font-size: 15px; }
+  .myreply b { font-size: 16px; }
+  .myreply .change { margin-left: 8px; background: none; border: none; color: #2563eb; font-size: 14px; text-decoration: underline; }
+  .replies { margin-top: 10px; font-size: 14px; border-top: 1px solid #e5e7eb; padding-top: 8px; }
+  .replies div { margin: 3px 0; }
+  .replies .n { font-weight: 700; display: inline-block; min-width: 72px; }
+  .badge.shift { background: #ffedd5; color: #9a3412; }
   .preview-label { font-size: 13px; font-weight: 700; color: #6b7280; margin: 18px 0 6px; }
 </style>
 </head>
@@ -134,7 +145,11 @@ let isAdmin = localStorage.getItem(ADMIN_KEY) === '1';
 let pin = localStorage.getItem(PIN_KEY) || '';
 let stores = [];
 let staffChecked = false;
-const emptyCompose = () => ({ id: '', title: '', body: '', store: '全店', important: false, due: '', category: '' });
+const emptyCompose = () => ({ id: '', title: '', body: '', store: '全店', important: false, due: '', category: '', reply: '' });
+const SHIFT = 'シフト募集';
+// 返答が済んだ状態（理解した、またはシフト募集に返答した）
+const isDone = n => n.reply === SHIFT ? ['出れる', '時間指定', '出れない'].includes(n.status) : n.status === '理解';
+const REPLY_LABEL = { '出れる': '出れる', '時間指定': '時間指定あり', '出れない': '出れない' };
 let compose = emptyCompose();
 let uploading = false;
 let categories = [];          // 連絡のカテゴリ
@@ -199,11 +214,12 @@ if (!inGas && !useApi) {
   run.ack = (id, n, s, c) => {
     const d = data.find(x => x.id === id); d.status = s;
     if (s === '質問') { d.asked = true; d.comment = c; d.answer = ''; }
+    d.note = s === '時間指定' ? c : '';
     later(data);
   };
   run.checkAdmin = (n, p) => later(true);
   run.postNotice = (n, p, x) => {
-    data.unshift({ id: String(data.length + 1), date: '今', store: x.store, important: x.important, title: x.title, category: x.category,
+    data.unshift({ id: String(data.length + 1), date: '今', store: x.store, important: x.important, title: x.title, category: x.category, reply: x.reply,
       body: x.body, due: x.due, status: '', asked: false, comment: '', answer: '' });
     later(data);
   };
@@ -214,7 +230,8 @@ if (!inGas && !useApi) {
   run.getStores = () => later(shops);
   run.addStore = (n, p, s) => { if (!shops.includes(s)) shops.push(s); later(shops); };
   run.addCategory = (n, p, c) => { if (!cats.includes(c)) cats.push(c); later(cats); };
-  const all = () => data.map(d => Object.assign({ dueRaw: '' }, d));
+  const all = () => data.map(d => Object.assign({ dueRaw: '' }, d, d.reply === SHIFT ? { replies: [
+    { name: '山田', store: 'A店', status: d.status, note: d.note || '' }, { name: '佐藤', store: 'B店', status: '', note: '' }] } : {}));
   run.getAllNotices = () => later(all());
   run.editNotice = (n, p, id, x) => { Object.assign(data.find(d => d.id === id), x, { id }); later(all()); };
   run.deleteNotice = (n, p, id) => { data.splice(data.findIndex(d => d.id === id), 1); later(all()); };
@@ -328,7 +345,7 @@ function checkMe() {
 
 /* ---- 画面切り替え ---- */
 function renderNav() {
-  const todo = notices ? notices.filter(n => n.status !== '理解').length : 0;
+  const todo = notices ? notices.filter(n => !isDone(n)).length : 0;
   const item = (key, label, badge) => el('button', { class: view === key ? 'on' : '', onclick: () => go(key) },
     label, badge ? el('span', { class: 'count' }, badge) : null);
   nav.replaceChildren(item('notice', '連絡', todo), item('handover', '申し送り'), item('manual', 'マニュアル'));
@@ -382,7 +399,10 @@ async function sendAck(id, status, comment) {
   if (busy) return;
   busy = true; render();
   try { notices = await call('ack', id, me, status, comment || ''); openQ = ''; error = ''; }
-  catch (e) { error = '送信できませんでした。もう一度押してください。'; }
+  catch (e) {
+    const m = String(e && e.message || e);
+    error = /[ぁ-んァ-ヶ一-龠]/.test(m) ? m.replace(/^.*Error:\s*/, '') : '送信できませんでした。もう一度押してください。';
+  }
   busy = false; render();
 }
 
@@ -398,12 +418,15 @@ function qaBox(n) {
 
 function noticeCard(n) {
   const answered = n.status === '質問' && n.answer;
-  const statusBadge = n.status === '理解' ? el('span', { class: 'badge green' }, '理解済み')
+  const shift = n.reply === SHIFT;
+  const statusBadge = shift ? (isDone(n) ? el('span', { class: 'badge green' }, '返答済み') : null)
+    : n.status === '理解' ? el('span', { class: 'badge green' }, '理解済み')
     : answered ? el('span', { class: 'badge blue' }, '回答あり')
     : n.status === '質問' ? el('span', { class: 'badge yellow' }, '質問中') : null;
   const c = el('div', { class: 'card' + (n.important ? ' important' : '') },
     el('div', { class: 'meta' },
       n.important && el('span', { class: 'badge red' }, '重要'),
+      shift && el('span', { class: 'badge shift' }, 'シフト募集'),
       n.category && el('span', { class: 'badge cat' }, n.category),
       el('span', { class: 'badge gray' }, n.store),
       el('span', {}, n.date + ' 掲載'),
@@ -413,6 +436,7 @@ function noticeCard(n) {
     n.due && el('div', { class: 'due' }, '期限：' + n.due),
     qaBox(n));
 
+  if (shift) { shiftReply(c, n); return c; }
   if (openQ === n.id) {
     const ta = el('textarea', { placeholder: '分からないところを書いてください（空欄でもOK）', maxlength: '500' });
     c.append(ta, el('div', { class: 'actions' },
@@ -428,10 +452,36 @@ function noticeCard(n) {
   return c;
 }
 
+/** シフト募集の返答ボタン：出れる／時間指定あり（時間を書く）／出れない */
+function shiftReply(c, n) {
+  if (openQ === 't' + n.id) {
+    const ta = el('textarea', { placeholder: '出れる時間を書いてください（例：10時〜14時なら出れます）', maxlength: '500' });
+    ta.value = n.note || '';
+    c.append(ta, el('div', { class: 'actions' },
+      el('button', { class: 'btn sub', disabled: busy, onclick: () => { openQ = ''; render(); } }, 'やめる'),
+      el('button', { class: 'btn time', disabled: busy, onclick: () => {
+        if (!ta.value.trim()) { ta.focus(); ta.placeholder = '出れる時間を書いてから送ってください'; return; }
+        sendAck(n.id, '時間指定', ta.value);
+      } }, '送る')));
+    setTimeout(() => ta.focus(), 0);
+    return;
+  }
+  if (isDone(n) && openQ !== 'r' + n.id) {
+    c.append(el('div', { class: 'myreply' }, 'あなたの返答：', el('b', {}, REPLY_LABEL[n.status]),
+      n.status === '時間指定' && el('div', {}, n.note),
+      el('button', { class: 'change', disabled: busy, onclick: () => { openQ = 'r' + n.id; render(); } }, '返答を変える')));
+    return;
+  }
+  c.append(el('div', { class: 'actions shift' },
+    el('button', { class: 'btn ok', disabled: busy, onclick: () => sendAck(n.id, '出れる') }, '出れる'),
+    el('button', { class: 'btn time', disabled: busy, onclick: () => { openQ = 't' + n.id; render(); } }, '時間指定あり'),
+    el('button', { class: 'btn no', disabled: busy, onclick: () => sendAck(n.id, '出れない') }, '出れない')));
+}
+
 function renderNotices() {
   const all = notices || [];
-  const todo = all.filter(n => n.status !== '理解');
-  const done = all.filter(n => n.status === '理解');
+  const todo = all.filter(n => !isDone(n));
+  const done = all.filter(isDone);
   const list = tab === 'todo' ? todo : done;
   show(
     error && el('div', { class: 'msg' }, error),
@@ -441,7 +491,7 @@ function renderNotices() {
         'LINEで知らせる')),
     isAdmin && el('div', { class: 'adminbar' },
       el('button', { class: 'newbtn', onclick: () => { compose = emptyCompose(); go('compose'); } }, '＋ 連絡を作る'),
-      el('button', { class: 'newbtn', onclick: () => go('manage') }, '✎ 編集・削除')),
+      el('button', { class: 'newbtn', onclick: () => go('manage') }, '✎ 編集・返答確認')),
     el('div', { class: 'tabs' },
       el('button', { class: tab === 'todo' ? 'on' : '', onclick: () => { tab = 'todo'; render(); } },
         '未確認', todo.length ? el('span', { class: 'count' }, todo.length) : null),
@@ -518,11 +568,16 @@ function renderCompose() {
     preview.replaceChildren(el('div', { class: 'card' + (compose.important ? ' important' : '') },
       el('div', { class: 'meta' },
         compose.important && el('span', { class: 'badge red' }, '重要'),
+        compose.reply === SHIFT && el('span', { class: 'badge shift' }, 'シフト募集'),
         compose.category && el('span', { class: 'badge cat' }, compose.category),
         el('span', { class: 'badge gray' }, compose.store)),
       el('h2', {}, compose.title || '（タイトル）'),
       textBody(compose.body || '（本文）'),
-      compose.due && el('div', { class: 'due' }, '期限：' + compose.due.slice(5).replace('-', '/').replace(/^0/, ''))));
+      compose.due && el('div', { class: 'due' }, '期限：' + compose.due.slice(5).replace('-', '/').replace(/^0/, '')),
+      el('div', { class: 'actions' + (compose.reply === SHIFT ? ' shift' : '') }, compose.reply === SHIFT
+        ? [el('button', { class: 'btn ok', disabled: true }, '出れる'), el('button', { class: 'btn time', disabled: true }, '時間指定あり'),
+           el('button', { class: 'btn no', disabled: true }, '出れない')]
+        : [el('button', { class: 'btn ok', disabled: true }, '理解しました'), el('button', { class: 'btn q', disabled: true }, '質問あり')])));
   };
   const bind = (key, prop = 'value') => e => { compose[key] = e.target[prop]; updatePreview(); };
 
@@ -587,6 +642,11 @@ function renderCompose() {
       onclick: () => setStores(picked.includes(s) ? picked.filter(x => x !== s) : [...picked, s]) }, s)),
     el('button', { class: 'add', disabled: busy, onclick: addShop }, '＋ 追加'));
 
+  // 返答のしかた：ふつうの連絡（理解しました）か、シフト募集（出れる／時間指定／出れない）
+  const replyChips = el('div', { class: 'chips' },
+    [['', 'ふつう（理解しました）'], [SHIFT, 'シフト募集（出れる・出れない）']].map(([v, label]) =>
+      el('button', { class: compose.reply === v ? 'on' : '', disabled: busy, onclick: () => { compose.reply = v; render(); } }, label)));
+
   const editing = !!compose.id;
   const back = () => { const to = editing ? 'manage' : 'notice'; if (editing) compose = emptyCompose(); go(to); };
 
@@ -622,6 +682,7 @@ function renderCompose() {
     el('div', { class: 'card form' },
       editing && el('h2', { class: 'form-title' }, '連絡を編集'),
       el('label', {}, 'カテゴリ'), catChips,
+      el('label', {}, '返答のしかた'), replyChips,
       el('label', {}, 'タイトル'), title,
       el('label', {}, '本文'), body,
       el('div', { class: 'tools' }, imgBtn), file,
@@ -648,6 +709,19 @@ async function removeNotice(n) {
   busy = false; render();
 }
 
+/** シフト募集の返答一覧（管理者用） */
+function replyList(list) {
+  const who = s => list.filter(r => r.status === s);
+  const names = arr => arr.length ? arr.map(r => r.name).join('、') : '—';
+  const time = who('時間指定');
+  return el('div', { class: 'replies' },
+    el('div', {}, el('span', { class: 'n', style: 'color:#166534' }, '出れる ' + who('出れる').length), names(who('出れる'))),
+    el('div', {}, el('span', { class: 'n', style: 'color:#1e40af' }, '時間指定 ' + time.length),
+      time.length ? time.map(r => el('div', { style: 'margin-left:12px' }, r.name + '：' + r.note)) : '—'),
+    el('div', {}, el('span', { class: 'n', style: 'color:#4b5563' }, '出れない ' + who('出れない').length), names(who('出れない'))),
+    el('div', {}, el('span', { class: 'n', style: 'color:#b91c1c' }, '未返答 ' + who('').length), names(who(''))));
+}
+
 function renderManage() {
   if (!isAdmin) {
     show(el('div', { class: 'msg' }, '編集・削除できるのは管理者だけです。'),
@@ -660,19 +734,21 @@ function renderManage() {
     error && el('div', { class: 'msg' }, error),
     notice && el('div', { class: 'ok-msg' }, notice),
     el('button', { class: 'btn sub', style: 'width:100%;margin-bottom:12px', onclick: () => go('notice') }, '← 連絡にもどる'),
-    el('div', { class: 'note' }, '掲載中の連絡（両店舗分）です。新しい順に並んでいます'),
+    el('div', { class: 'note' }, '掲載中の連絡（両店舗分）です。新しい順に並んでいます。シフト募集はだれが出れるかも見られます'),
     list.length ? list.map(n => el('div', { class: 'card' + (n.important ? ' important' : '') },
       el('div', { class: 'meta' },
         n.important && el('span', { class: 'badge red' }, '重要'),
+        n.reply === SHIFT && el('span', { class: 'badge shift' }, 'シフト募集'),
         n.category && el('span', { class: 'badge cat' }, n.category),
         el('span', { class: 'badge gray' }, n.store),
         el('span', {}, n.date + ' 掲載'),
         n.due && el('span', {}, '期限 ' + n.due)),
       el('h2', {}, n.title),
       el('div', { class: 'snippet' }, n.body),
+      n.replies && replyList(n.replies),
       el('div', { class: 'actions' },
         el('button', { class: 'btn sub', disabled: busy, onclick: () => {
-          compose = { id: n.id, title: n.title, body: n.body, store: n.store, important: n.important, due: n.dueRaw || '', category: n.category };
+          compose = { id: n.id, title: n.title, body: n.body, store: n.store, important: n.important, due: n.dueRaw || '', category: n.category, reply: n.reply || '' };
           go('compose');
         } }, '編集'),
         el('button', { class: 'btn del', disabled: busy, onclick: () => removeNotice(n) }, '削除'))))
