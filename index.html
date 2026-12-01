@@ -116,12 +116,18 @@
   .replies .n { font-weight: 700; display: inline-block; min-width: 72px; }
   .badge.shift { background: #ffedd5; color: #9a3412; }
   .preview-label { font-size: 13px; font-weight: 700; color: #6b7280; margin: 18px 0 6px; }
+  .sync { font-size: 12px; color: #9ca3af; font-weight: 400; margin-left: 8px; }
+  .reads { margin-top: 10px; font-size: 14px; border-top: 1px solid #e5e7eb; padding-top: 8px; }
+  .reads .sum { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+  .reads .row { margin: 4px 0; }
+  .reads .n { font-weight: 700; margin-right: 6px; }
+  .reads .qline { margin-left: 12px; color: #4b5563; }
 </style>
 </head>
 <body>
 <div class="top">
   <header>
-    <h1>連絡ボード</h1>
+    <h1>連絡ボード<span class="sync" id="sync"></span></h1>
     <div class="who" id="who"></div>
   </header>
   <nav id="nav"></nav>
@@ -143,8 +149,9 @@ let notice = '';              // 完了メッセージ
 const ADMIN_KEY = 'renraku_board_admin', PIN_KEY = 'renraku_board_pin';
 let isAdmin = localStorage.getItem(ADMIN_KEY) === '1';
 let pin = localStorage.getItem(PIN_KEY) || '';
-let stores = [];
-let staffChecked = false;
+let lastSync = 0;             // 最後にサーバーから読んだ時刻
+let syncing = null;           // 読み込み中の Promise
+const pending = {};           // 送信中の返答（裏の更新で元に戻らないように）
 const emptyCompose = () => ({ id: '', title: '', body: '', store: '全店', important: false, due: '', category: '', reply: '' });
 const SHIFT = 'シフト募集';
 // 返答が済んだ状態（理解した、またはシフト募集に返答した）
@@ -155,11 +162,11 @@ let uploading = false;
 let categories = [];          // 連絡のカテゴリ
 let storeList = [];           // 連絡を出せる店舗
 let allNotices = null;        // 管理者用：掲載中の連絡すべて
-let manageError = '';
 
 const app = document.getElementById('app');
 const who = document.getElementById('who');
 const nav = document.getElementById('nav');
+const syncEl = document.getElementById('sync');
 
 /* ---- サーバー呼び出し ----
  * Google上で開いたとき：google.script.run を使う
@@ -207,6 +214,7 @@ if (!inGas && !useApi) {
     return p;
   };
   run.getStaff = () => later(staff);
+  run.init = n => later({ me: staff.find(s => s.name === n), notices: data, handovers: ho, manuals: man, categories: cats, stores: shops });
   run.getNotices = () => later(data);
   run.getManuals = () => later(man);
   run.getHandovers = () => later(ho);
@@ -231,7 +239,12 @@ if (!inGas && !useApi) {
   run.addStore = (n, p, s) => { if (!shops.includes(s)) shops.push(s); later(shops); };
   run.addCategory = (n, p, c) => { if (!cats.includes(c)) cats.push(c); later(cats); };
   const all = () => data.map(d => Object.assign({ dueRaw: '' }, d, d.reply === SHIFT ? { replies: [
-    { name: '山田', store: 'A店', status: d.status, note: d.note || '' }, { name: '佐藤', store: 'B店', status: '', note: '' }] } : {}));
+    { name: '山田', store: 'A店', status: d.status, note: d.note || '' }, { name: '佐藤', store: 'B店', status: '', note: '' }] }
+    : { reads: [
+      { name: '山田', store: 'A店', state: d.status === '理解' ? '理解' : d.status === '質問' ? (d.answer ? '回答済' : '質問') : '未', question: d.comment || '', answer: d.answer || '' },
+      { name: '佐藤', store: 'B店', state: '質問', question: '何時からですか？', answer: '' },
+      { name: '鈴木', store: 'A店', state: '理解', question: '', answer: '' },
+      { name: '田中', store: 'B店', state: '未', question: '', answer: '' }] }));
   run.getAllNotices = () => later(all());
   run.editNotice = (n, p, id, x) => { Object.assign(data.find(d => d.id === id), x, { id }); later(all()); };
   run.deleteNotice = (n, p, id) => { data.splice(data.findIndex(d => d.id === id), 1); later(all()); };
@@ -315,32 +328,84 @@ async function showLogin() {
 }
 
 function logout() {
+  if (me) localStorage.removeItem(cacheKey());
   [KEY, ADMIN_KEY, PIN_KEY].forEach(k => localStorage.removeItem(k));
-  isAdmin = false; pin = ''; staffChecked = false;
+  isAdmin = false; pin = ''; lastSync = 0;
+  categories = []; storeList = []; allNotices = null;
   showLogin();
 }
 
-/** 従業員一覧から、自分が管理者かどうかと店舗の一覧を覚える */
-function setMe(staff) {
-  const mine = staff.find(s => s.name === me);
+/** 自分が管理者かどうかを覚える */
+function setMe(staff) { applyMe(staff.find(s => s.name === me)); }
+function applyMe(mine) {
   isAdmin = !!(mine && mine.admin);
   localStorage.setItem(ADMIN_KEY, isAdmin ? '1' : '0');
-  if (!isAdmin) { pin = ''; localStorage.removeItem(PIN_KEY); }
-  stores = [...new Set(staff.map(s => s.store).filter(Boolean))];
-  staffChecked = true;
+  if (!isAdmin) { pin = ''; localStorage.removeItem(PIN_KEY); allNotices = null; }
 }
 
-/** 起動時に1回だけ、管理者かどうかを確かめ直す（画面には待たせない） */
-let staffPromise = null;
-function checkMe() {
-  if (staffChecked) return Promise.resolve();
-  if (!staffPromise) {
-    staffPromise = call('getStaff')
-      .then(staff => { setMe(staff); if (view === 'notice') render(); })
-      .catch(() => {})
-      .finally(() => { staffPromise = null; });
+/* ---- 端末に前回のデータを残しておき、開いたらすぐ表示する ---- */
+const cacheKey = () => 'renraku_cache_' + me;
+function loadCache() {
+  try {
+    const c = JSON.parse(localStorage.getItem(cacheKey()) || 'null');
+    if (!c) return false;
+    ({ notices, handovers, manuals } = c);
+    categories = c.categories || []; storeList = c.stores || [];
+    if (isAdmin && c.allNotices) allNotices = c.allNotices;
+    return true;
+  } catch (e) { return false; }
+}
+function saveCache() {
+  try {
+    localStorage.setItem(cacheKey(), JSON.stringify({ notices, handovers, manuals,
+      categories, stores: storeList, allNotices: isAdmin ? allNotices : null }));
+  } catch (e) { /* 容量オーバーなどは無視 */ }
+}
+
+/** 送信中の返答を、読み込んだデータに重ねる */
+function applyPending() {
+  for (const [id, p] of Object.entries(pending)) {
+    const n = (notices || []).find(x => x.id === id);
+    if (n) patchAck(n, p.status, p.comment);
   }
-  return staffPromise;
+}
+function patchAck(n, status, comment) {
+  n.status = status;
+  if (status === '質問') { n.asked = true; n.comment = comment || ''; n.answer = ''; }
+  n.note = status === '時間指定' ? (comment || '') : '';
+}
+
+/** 入力中でなければ描き直す（裏で更新したとき用。入力中の文字やスクロール位置を消さない） */
+function softRender() {
+  const a = document.activeElement;
+  const typing = a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !['checkbox', 'button'].includes(a.type)));
+  if (busy || uploading || typing || openQ || view === 'compose') { renderNav(); return; }
+  const y = window.scrollY;
+  render();
+  window.scrollTo(0, y);
+}
+
+/** サーバーから全部まとめて読む（通信1回） */
+function refresh() {
+  if (syncing) return syncing;
+  syncEl.textContent = '更新中…';
+  syncing = call('init', me)
+    .then(d => {
+      applyMe(d.me);
+      notices = d.notices; handovers = d.handovers; manuals = d.manuals;
+      if (d.categories) categories = d.categories;
+      if (d.stores) storeList = d.stores;
+      applyPending();
+      lastSync = Date.now();
+      saveCache();
+      softRender();
+    })
+    .catch(e => {
+      if (String(e && e.message || e).includes('名前が見つかりません')) { logout(); return; }
+      throw e;
+    })
+    .finally(() => { syncing = null; syncEl.textContent = ''; });
+  return syncing;
 }
 
 /* ---- 画面切り替え ---- */
@@ -351,38 +416,35 @@ function renderNav() {
   nav.replaceChildren(item('notice', '連絡', todo), item('handover', '申し送り'), item('manual', 'マニュアル'));
 }
 
-const loaders = {
-  notice: async () => { notices = await call('getNotices', me); },
-  handover: async () => { handovers = await call('getHandovers', me); },
-  manual: async () => { manuals = await call('getManuals', me); },
-  compose: async () => {
-    await checkMe();
-    [categories, storeList] = await Promise.all([call('getCategories'), call('getStores')]);
-  },
-  manage: async () => {
-    await checkMe();
-    if (!isAdmin || !pin) return;
-    try { allNotices = await call('getAllNotices', me, pin); }
-    catch (e) { manageError = handleAdminError(e); }
-  },
-};
-
+/** 画面を切り替える。手元にデータがあればすぐ表示し、古ければ裏で読み直す */
 async function go(next, keepNotice) {
   view = next; error = ''; openQ = '';
   if (!keepNotice) notice = '';
-  checkMe();
   renderWho(); renderNav();
   window.scrollTo(0, 0);
-  loading();
-  try {
-    await loaders[view]();
-    if (view !== 'notice' && notices === null) loaders.notice().then(renderNav).catch(() => {});
-  } catch (e) {
-    if (String(e && e.message || e).includes('名前が見つかりません')) { logout(); return; }
-    error = '読み込みに失敗しました。再読み込みしてください。';
+
+  if (view === 'manage') { goManage(); return; }
+
+  const have = { notice: notices, handover: handovers, manual: manuals,
+    compose: categories.length || storeList.length ? true : null }[view];
+  if (have) {
+    render();
+    if (Date.now() - lastSync > 30000) refresh().catch(() => {});
+    return;
   }
-  if (manageError) { error = manageError; manageError = ''; }
-  render();
+  loading();
+  try { await refresh(); }
+  catch (e) { error = '読み込みに失敗しました。通信環境を確認して再読み込みしてください。'; }
+  if (view === next) render();
+}
+
+/** 管理者の「編集・返答確認」：前回の一覧をすぐ出して、最新を読み直す */
+async function goManage() {
+  if (!isAdmin || !pin) { render(); return; }
+  if (allNotices) render(); else loading();
+  try { allNotices = await call('getAllNotices', me, pin); saveCache(); }
+  catch (e) { error = handleAdminError(e); }
+  if (view === 'manage') softRender();
 }
 
 function render() {
@@ -395,15 +457,29 @@ function render() {
 }
 
 /* ---- 連絡 ---- */
+/** 返答は押した瞬間に画面へ反映し、送信は裏で行う（失敗したら元に戻す） */
 async function sendAck(id, status, comment) {
-  if (busy) return;
-  busy = true; render();
-  try { notices = await call('ack', id, me, status, comment || ''); openQ = ''; error = ''; }
-  catch (e) {
+  const n = (notices || []).find(x => x.id === id);
+  if (!n) return;
+  const prev = { status: n.status, asked: n.asked, comment: n.comment, answer: n.answer, note: n.note };
+  pending[id] = { status, comment };
+  patchAck(n, status, comment);
+  openQ = ''; error = '';
+  render(); saveCache();
+  try {
+    const fresh = await call('ack', id, me, status, comment || '');
+    delete pending[id];
+    notices = fresh; applyPending(); saveCache();
+    softRender();
+  } catch (e) {
+    delete pending[id];
+    const cur = (notices || []).find(x => x.id === id);
+    if (cur) Object.assign(cur, prev);
+    saveCache();
     const m = String(e && e.message || e);
     error = /[ぁ-んァ-ヶ一-龠]/.test(m) ? m.replace(/^.*Error:\s*/, '') : '送信できませんでした。もう一度押してください。';
+    render();
   }
-  busy = false; render();
 }
 
 /** 自分の質問と、管理者からの回答 */
@@ -491,7 +567,7 @@ function renderNotices() {
         'LINEで知らせる')),
     isAdmin && el('div', { class: 'adminbar' },
       el('button', { class: 'newbtn', onclick: () => { compose = emptyCompose(); go('compose'); } }, '＋ 連絡を作る'),
-      el('button', { class: 'newbtn', onclick: () => go('manage') }, '✎ 編集・返答確認')),
+      el('button', { class: 'newbtn', onclick: () => go('manage') }, '✎ 編集・確認状況')),
     el('div', { class: 'tabs' },
       el('button', { class: tab === 'todo' ? 'on' : '', onclick: () => { tab = 'todo'; render(); } },
         '未確認', todo.length ? el('span', { class: 'count' }, todo.length) : null),
@@ -667,6 +743,7 @@ function renderCompose() {
         return;
       }
       notices = await call('postNotice', me, pin, compose);
+      allNotices = null; saveCache();
       compose = emptyCompose(); tab = 'todo';
       notice = '掲載しました。LINEでみんなに知らせましょう。';
       busy = false;
@@ -722,6 +799,26 @@ function replyList(list) {
     el('div', {}, el('span', { class: 'n', style: 'color:#b91c1c' }, '未返答 ' + who('').length), names(who(''))));
 }
 
+/** ふつうの連絡で、誰が確認したか（管理者用） */
+function readList(list) {
+  const who = s => list.filter(r => r.state === s);
+  const names = arr => arr.map(r => r.name).join('、');
+  const ok = who('理解'), q = who('質問'), ans = who('回答済'), no = who('未');
+  return el('div', { class: 'reads' },
+    el('div', { class: 'sum' },
+      el('span', { class: 'badge green' }, '理解 ' + ok.length),
+      q.length > 0 && el('span', { class: 'badge yellow' }, '質問 ' + q.length),
+      ans.length > 0 && el('span', { class: 'badge blue' }, '回答済み ' + ans.length),
+      el('span', { class: 'badge ' + (no.length ? 'red' : 'gray') }, no.length ? '未確認 ' + no.length : '全員確認')),
+    no.length > 0 && el('div', { class: 'row' }, el('span', { class: 'n', style: 'color:#b91c1c' }, '未確認'), names(no)),
+    q.length > 0 && el('div', { class: 'row' }, el('span', { class: 'n', style: 'color:#854d0e' }, '質問（未回答）'),
+      q.map(r => el('div', { class: 'qline' }, r.name + '：' + (r.question || '（コメントなし）')))),
+    ans.length > 0 && el('div', { class: 'row' }, el('span', { class: 'n', style: 'color:#1e40af' }, '回答済み（理解待ち）'), names(ans)),
+    ok.length > 0 && el('details', { class: 'row', style: 'border:none;margin:4px 0;background:none' },
+      el('summary', { style: 'padding:0;font-weight:700;color:#166534' }, '理解した人を見る'),
+      el('div', { style: 'padding:4px 0' }, names(ok))));
+}
+
 function renderManage() {
   if (!isAdmin) {
     show(el('div', { class: 'msg' }, '編集・削除できるのは管理者だけです。'),
@@ -734,7 +831,7 @@ function renderManage() {
     error && el('div', { class: 'msg' }, error),
     notice && el('div', { class: 'ok-msg' }, notice),
     el('button', { class: 'btn sub', style: 'width:100%;margin-bottom:12px', onclick: () => go('notice') }, '← 連絡にもどる'),
-    el('div', { class: 'note' }, '掲載中の連絡（両店舗分）です。新しい順に並んでいます。シフト募集はだれが出れるかも見られます'),
+    el('div', { class: 'note' }, '掲載中の連絡（全店舗分）です。新しい順に並んでいます。誰が確認したか・シフト募集の返答も見られます'),
     list.length ? list.map(n => el('div', { class: 'card' + (n.important ? ' important' : '') },
       el('div', { class: 'meta' },
         n.important && el('span', { class: 'badge red' }, '重要'),
@@ -746,6 +843,7 @@ function renderManage() {
       el('h2', {}, n.title),
       el('div', { class: 'snippet' }, n.body),
       n.replies && replyList(n.replies),
+      n.reads && readList(n.reads),
       el('div', { class: 'actions' },
         el('button', { class: 'btn sub', disabled: busy, onclick: () => {
           compose = { id: n.id, title: n.title, body: n.body, store: n.store, important: n.important, due: n.dueRaw || '', category: n.category, reply: n.reply || '' };
@@ -759,7 +857,7 @@ function renderManage() {
 async function sendHandover() {
   if (busy || !draft.trim()) return;
   busy = true; render();
-  try { handovers = await call('postHandover', me, draft); draft = ''; error = ''; }
+  try { handovers = await call('postHandover', me, draft); draft = ''; error = ''; saveCache(); }
   catch (e) { error = '書き込めませんでした。もう一度押してください。'; }
   busy = false; render();
 }
@@ -811,7 +909,7 @@ function renderManuals() {
   show(error && el('div', { class: 'msg' }, error), search, box);
 }
 
-me ? go('notice') : showLogin();
+if (me) { loadCache(); go('notice'); } else showLogin();
 </script>
 </body>
 </html>
