@@ -8,7 +8,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="連絡ボード">
-<meta name="theme-color" content="#1f3a5f">
+<meta name="theme-color" content="#f2f2f7">
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
@@ -245,6 +245,110 @@
   .pushsteps li { display: flex; gap: 10px; align-items: center; padding: 6px 0; }
   .pushsteps .num { flex: 0 0 24px; height: 24px; border-radius: 12px; background: #1f3a5f; color: #fff;
                     font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+
+  /* ===== 見た目の仕上げ（iPhoneのリマインダー・Notion風）=====
+     色の決まり：本部=紫 / SV=オレンジ / 店長=青 / スタッフ=緑 / 重要=赤 */
+  :root { --bg: #f2f2f7; --card: #fff; --ink: #1c1c1e; --ink2: #6e6e73; --ink3: #8e8e93; --line: #e5e5ea;
+          --blue: #007aff; --red: #ff3b30; --green: #34c759; --orange: #ff9500; --purple: #5e5ce6; --teal: #30b0c7;
+          --r-本部: #5e5ce6; --r-SV: #ff9500; --r-店長: #007aff; --r-スタッフ: #34c759; }
+  body { background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; letter-spacing: .01em; }
+  /* 上：白くすりガラスの帯に、大きな見出し */
+  .top { background: rgba(242,242,247,.86); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+         color: var(--ink); border-bottom: .5px solid rgba(60,60,67,.18); }
+  header { padding: 10px 16px 12px; }
+  header h1 { font-size: 28px; font-weight: 800; letter-spacing: -.01em; }
+  .who { color: var(--ink2); }
+  .who .linkbtn { color: var(--blue); text-decoration: none; font-weight: 600; }
+  .sync { color: var(--ink3); }
+  .storepick span { color: var(--ink3); font-weight: 600; }
+  .storepick select { border: none; background-color: #e3e3e8; color: var(--ink); border-radius: 12px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23007aff' stroke-width='2'%3E%3Cpath d='M2 4l4 4 4-4'/%3E%3C/svg%3E"); }
+  /* 下：すりガラスのタブ */
+  nav { background: rgba(249,249,251,.9); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+        border-top: .5px solid rgba(60,60,67,.2); }
+  nav button { color: var(--ink3); font-weight: 600; }
+  nav button.on { color: var(--blue); }
+  nav button.on::before { display: none; }
+  .count { background: var(--red); font-weight: 700; }
+  /* 差出人のタイル（リマインダーの「今日」「予定」のような四角） */
+  .filters.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; overflow: visible; margin: 0 0 16px; padding: 0; }
+  .filters.tiles .tile { display: grid; min-height: 0; flex: initial; font-size: inherit; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: center; gap: 6px 8px;
+          padding: 10px 12px; border-radius: 14px; border: none; background: var(--card); text-align: left; font-family: inherit;
+          box-shadow: 0 1px 2px rgba(0,0,0,.04); color: var(--ink); transition: transform .1s; }
+  .filters.tiles .tile:active { transform: scale(.97); }
+  .tile .ic { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+              color: #fff; font-size: 12px; font-weight: 800; background: var(--c, #8e8e93); }
+  .tile .num { justify-self: end; font-size: 26px; font-weight: 800; line-height: 1; color: var(--ink); }
+  .tile .lb { grid-column: 1 / -1; font-size: 15px; font-weight: 700; color: var(--ink2); }
+  .filters.tiles .tile.on { background: var(--c, #3a3a3c); color: #fff; }
+  .tile.on .ic { background: rgba(255,255,255,.28); }
+  .tile.on .num, .tile.on .lb { color: #fff; }
+  .filters:not(.tiles) button { border: none; background: #e3e3e8; color: var(--ink); font-weight: 600; }
+  .filters:not(.tiles) button.on { background: var(--ink); color: #fff; }
+  /* 未確認／確認済み：iPhoneの切り替えスイッチ風 */
+  .tabs { gap: 0; padding: 2px; border-radius: 10px; background: #e3e3e8; }
+  .tabs button { border: none; background: none; border-radius: 8px; padding: 7px; color: var(--ink); font-weight: 600; }
+  .tabs button.on { background: #fff; color: var(--ink); box-shadow: 0 2px 6px rgba(0,0,0,.1), 0 0 0 .5px rgba(0,0,0,.04); }
+  /* カード */
+  .card, .login, details { border: none; border-radius: 16px; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 1px 0 rgba(0,0,0,.02); }
+  .card.important { border-left: none; box-shadow: inset 4px 0 0 var(--red), 0 1px 2px rgba(0,0,0,.04); }
+  .card h2 { font-size: 18px; font-weight: 750; letter-spacing: -.005em; }
+  .avatar { width: 36px; height: 36px; font-size: 11px; background: #8e8e93; }
+  .avatar.r-本部 { background: var(--r-本部); } .avatar.r-SV { background: var(--r-SV); }
+  .avatar.r-店長 { background: var(--r-店長); } .avatar.r-スタッフ { background: var(--r-スタッフ); }
+  .from .who2 { color: var(--ink2); } .from .who2 b { color: var(--ink); } .from .when { color: var(--ink3); }
+  /* Notion風のやわらかいラベル */
+  .badge { border-radius: 5px; padding: 2px 8px; font-weight: 600; }
+  .badge.red { background: #ffe5e3; color: #d70015; }
+  .badge.gray { background: #ececef; color: #545458; }
+  .badge.green { background: #e1f6e6; color: #1c7c34; }
+  .badge.yellow { background: #fff3d6; color: #9a6200; }
+  .badge.blue { background: #e0efff; color: #0058c4; }
+  .badge.cat { background: #ece9ff; color: #4b3fc2; }
+  .badge.shift { background: #ffecd9; color: #b35400; }
+  .due { color: #d70015; }
+  .body a, .mbody a, .linkbtn, .myreply .change { color: var(--blue); }
+  /* ボタン */
+  .btn { border-radius: 12px; font-weight: 700; }
+  .btn.ok { background: var(--green); }
+  .btn.main { background: var(--blue); }
+  .btn.q { background: #fff4e5; color: #c25e00; border: none; }
+  .btn.sub, .btn.no { background: #ececef; color: var(--ink); border: none; }
+  .btn.time { background: #e0efff; color: #0058c4; border: none; }
+  .btn.del { background: #ffe5e3; color: #d70015; border: none; }
+  .newbtn { border: none; border-radius: 14px; background: var(--card); color: var(--blue); font-weight: 700; text-align: left;
+            padding: 14px 16px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  .msg { background: #ffe5e3; color: #b0000f; border-radius: 12px; }
+  .ok-msg { background: #e1f6e6; color: #1c6b30; border-radius: 12px; }
+  /* 入力欄 */
+  textarea, input[type=search], .form input[type=text], .form input[type=password], .form input[type=date], .form select, .login select {
+    border: 1px solid #d1d1d6; border-radius: 12px; }
+  textarea:focus, input:focus, select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(0,122,255,.18); }
+  .chips button { border: none; background: #e3e3e8; color: var(--ink); }
+  .chips button.on { background: var(--blue); color: #fff; }
+  .pickgrid button { border: none; background: #f2f2f7; border-radius: 14px; }
+  .pickgrid button.on { background: var(--blue); }
+  .steps span.on { background: var(--blue); }
+  /* 誰が読んだか */
+  .tally div { border: none; background: #f2f2f7; border-radius: 12px; }
+  .tally .g { color: #1c7c34; } .tally .y { color: #9a6200; }
+  .tally .r { color: #d70015; border: none; background: #ffe5e3; padding: 6px 10px; }
+  .tally .r.zero { border: none; background: #f2f2f7; }
+  .tags span { background: #ececef; font-weight: 600; }
+  .tags.red span { background: #ffe5e3; color: #b0000f; }
+  /* マニュアル・申し送り */
+  .group { background: var(--ink); border-radius: 12px; }
+  .group.common { background: #e3e3e8; }
+  button.cat, .catnav button { border: none; background: #e3e3e8; border-radius: 12px; }
+  .catnav button { border-radius: 999px; }
+  .mbody .h { border-left-color: var(--blue); }
+  .mbody .chk { border: none; background: #f2f2f7; border-radius: 12px; }
+  .mbody .chk input { accent-color: var(--green); }
+  /* 通知の案内 */
+  .pushbar { border: none; background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  .pushbar-t { color: var(--ink); }
+  .pushsteps .num { background: var(--blue); }
+  .pushfoot a { color: var(--blue); }
 </style>
 </head>
 <body>
@@ -901,8 +1005,13 @@ function renderNotices() {
   const done = shown.filter(isDone);
   const list = tab === 'todo' ? todo : done;
   const todoOf = r => all.filter(n => !isDone(n) && (!r || roleOf(n) === r)).length;
-  const chip = (r, label) => el('button', { class: fromFilter === r ? 'on' : '', onclick: () => { fromFilter = r; render(); } },
-    label, todoOf(r) ? ' ' + todoOf(r) : '');
+  // 差出人ごとのタイル（色：本部=紫 / SV=オレンジ / 店長=青 / その他=灰）
+  const tileColor = { '': '#3a3a3c', '本部': 'var(--r-本部)', 'SV': 'var(--r-SV)', '店長': 'var(--r-店長)', 'スタッフ': 'var(--r-スタッフ)' };
+  const chip = (r, label) => el('button', { class: 'tile' + (fromFilter === r ? ' on' : ''), style: '--c:' + (tileColor[r] || '#8e8e93'),
+    onclick: () => { fromFilter = r; render(); } },
+    el('span', { class: 'ic', 'aria-hidden': 'true' }, r ? r.slice(0, 2) : '全'),
+    el('span', { class: 'num' }, todoOf(r)),
+    el('span', { class: 'lb' }, label));
   show(
     error && el('div', { class: 'msg' }, error),
     notice && el('div', { class: 'ok-msg' }, notice,
@@ -910,7 +1019,7 @@ function renderNotices() {
         href: 'https://line.me/R/share?text=' + encodeURIComponent('連絡ボードに新しい連絡があります\n' + location.href.split('#')[0]) },
         'LINEで知らせる')),
     isAdmin && el('button', { class: 'newbtn', onclick: () => { compose = emptyCompose(); go('compose'); } }, '＋ 連絡を出す'),
-    roles.length > 1 && el('div', { class: 'filters' }, chip('', 'すべて'), roles.map(r => chip(r, r))),
+    roles.length > 1 && el('div', { class: 'filters tiles' }, chip('', 'すべて'), roles.map(r => chip(r, r === 'その他' ? r : r + 'から'))),
     el('div', { class: 'tabs' },
       el('button', { class: tab === 'todo' ? 'on' : '', onclick: () => { tab = 'todo'; render(); } },
         '未確認', todo.length ? el('span', { class: 'count' }, todo.length) : null),
