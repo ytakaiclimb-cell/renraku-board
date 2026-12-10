@@ -270,7 +270,8 @@ let uploading = false;
 let categories = [];          // 連絡のカテゴリ
 let storeList = [];           // 連絡を出せる店舗
 let allNotices = null;        // 管理者用：掲載中の連絡すべて
-const VIEW_KEY = 'renraku_board_view', STORE_KEY = 'renraku_board_store';
+const VIEW_KEY = 'renraku_board_view', STORE_KEY = 'renraku_board_store', TOKEN_KEY = 'renraku_board_token';
+let token = localStorage.getItem(TOKEN_KEY) || '';   // 入ったときにもらう入場券（暗証番号の代わりに毎回送る）
 let viewStore = localStorage.getItem(VIEW_KEY) || '';  // SV・本部が見ている店舗
 let myInfo = null;            // サーバーから来た自分の情報（役割・見られる店舗）
 let counts = null;            // 店舗ごとの人数（連絡を出す人だけ。「届く人：○名」用）
@@ -298,7 +299,7 @@ async function call(fn, ...args) {
     const res = await fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ fn, args }),
+      body: JSON.stringify({ fn, args, token }),
     });
     const out = await res.json();
     if (!out.ok) throw new Error(out.error);
@@ -330,12 +331,16 @@ if (!inGas && !useApi) {
   let ok;
   const later = v => { const f = ok; setTimeout(() => f(JSON.parse(JSON.stringify(v))), 200); };
   // 呼び出しごとに返し先を覚える（同時に呼んでも混ざらないように）
+  let fail;
   run.withSuccessHandler = f => {
-    const p = { withFailureHandler: () => p };
-    for (const k in run) if (!k.startsWith('with')) p[k] = (...a) => { ok = f; run[k](...a); };
+    let onFail = () => {};
+    const p = { withFailureHandler: g => { onFail = g; return p; } };
+    for (const k in run) if (!k.startsWith('with')) p[k] = (...a) => { ok = f; fail = onFail; run[k](...a); };
     return p;
   };
-  run.getStaff = () => later(staff);
+  run.getStaff = () => later(staff.map(s => Object.assign({ hasPin: s.name === '鈴木' }, s)));
+  run.login = (n, p) => n === '鈴木' && p !== '1234' ? setTimeout(() => fail(new Error('暗証番号がちがいます。（あと4回）')), 200)
+    : later({ token: 'sample-token', name: n });
   const areaOf = m => m.role === '本部' ? shops : m.role === 'SV' ? m.area : [m.store];
   run.init = (n, v) => {
     const m = staff.find(s => s.name === n), area = areaOf(m);
@@ -565,12 +570,29 @@ function renderLogin(staff) {
     return;
   }
   const people = staff.filter(s => s.store === loginStore);
-  const start = () => {
-    if (!loginName) return;
+  const person = people.find(p => p.name === loginName);
+  const pinBox = person && person.hasPin && el('input', { type: 'password', inputmode: 'numeric', autocomplete: 'off',
+    maxlength: '4', pattern: '[0-9]*', id: 'pin',
+    style: 'width:100%;min-height:52px;margin-top:6px;border-radius:10px;border:1px solid #d4d0c8;font-size:24px;letter-spacing:12px;text-align:center' });
+  const start = async () => {
+    if (!loginName || busy) return;
+    const p = pinBox ? pinBox.value.trim() : '';
+    if (pinBox && !/^\d{4}$/.test(p)) { error = '暗証番号を4けたで入れてください。'; renderLogin(staff); return; }
+    busy = true; error = '';
+    try {
+      const r = await call('login', loginName, p);
+      token = r.token; localStorage.setItem(TOKEN_KEY, token);
+    } catch (e) {
+      const m = String(e && e.message || e);
+      // サーバーがまだ古い（暗証番号の仕組みがない）ときは、今まで通り入る
+      if (!m.includes('不正な操作')) { busy = false; error = m.replace(/^.*Error:\s*/, ''); renderLogin(staff); return; }
+    }
+    busy = false;
     me = loginName; localStorage.setItem(KEY, me);
     localStorage.removeItem(VIEW_KEY); viewStore = '';
     setMe(staff); go('notice');
   };
+  if (pinBox) pinBox.addEventListener('keydown', e => { if (e.key === 'Enter') start(); });
   show(el('div', { class: 'login' },
     steps(2),
     el('h2', { style: 'margin:0;font-size:18px' }, 'あなたの名前を選んでください'),
@@ -578,16 +600,21 @@ function renderLogin(staff) {
       loginStore = ''; localStorage.removeItem(STORE_KEY); renderLogin(staff);
     } }, label(loginStore) + '（店舗を選び直す）'),
     el('div', { class: 'pickgrid' }, people.map(p => el('button', { class: loginName === p.name ? 'on' : '',
-      onclick: () => { loginName = p.name; renderLogin(staff); } }, p.name))),
-    el('div', { class: 'meta', style: 'margin-top:14px' }, '次回からは自動で入ります'),
+      onclick: () => { loginName = p.name; error = ''; renderLogin(staff); } }, p.name))),
+    pinBox && el('div', { style: 'margin-top:16px' },
+      el('label', { for: 'pin', style: 'font-weight:700' }, '暗証番号（4けた）'), pinBox,
+      el('div', { class: 'meta' }, 'はじめての人は、店長から聞いた番号を入れてください')),
+    error && el('div', { class: 'msg', style: 'margin:12px 0 0' }, error),
+    el('div', { class: 'meta', style: 'margin-top:14px' }, 'この端末では、次回から自動で入ります'),
     el('button', { class: 'btn ok', style: 'width:100%;margin-top:8px', disabled: !loginName, onclick: start },
       loginName ? loginName + ' さんで はじめる' : '名前を選んでください')));
+  if (pinBox) setTimeout(() => pinBox.focus(), 0);
 }
 
 function logout() {
   if (me) localStorage.removeItem(cacheKey());
-  [KEY, ADMIN_KEY, PIN_KEY, VIEW_KEY].forEach(k => localStorage.removeItem(k));
-  isAdmin = false; pin = ''; lastSync = 0; viewStore = ''; myInfo = null; counts = null;
+  [KEY, ADMIN_KEY, PIN_KEY, VIEW_KEY, TOKEN_KEY].forEach(k => localStorage.removeItem(k));
+  isAdmin = false; pin = ''; lastSync = 0; viewStore = ''; myInfo = null; counts = null; token = '';
   categories = []; storeList = []; allNotices = null;
   showLogin();
 }
@@ -666,7 +693,8 @@ function refresh() {
       softRender();
     })
     .catch(e => {
-      if (String(e && e.message || e).includes('名前が見つかりません')) { logout(); return; }
+      const m = String(e && e.message || e);
+      if (m.includes('名前が見つかりません') || m.includes('入り直して')) { logout(); error = m.replace(/^.*Error:\s*/, ''); return; }
       throw e;
     })
     .finally(() => { if (syncing === p) { syncing = null; syncEl.textContent = ''; } });
