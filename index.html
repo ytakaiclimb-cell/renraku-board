@@ -76,6 +76,41 @@
   summary::after { content: '＋'; position: absolute; right: 14px; color: #9ca3af; }
   details[open] summary::after { content: '－'; }
   details .body { padding: 0 14px 14px; }
+  /* マニュアル本文（行ごとに見出し・チェック・箇条書きを判定して整形） */
+  details[open] > summary { border-bottom: 1px solid #f3f4f6; margin-bottom: 10px; }
+  .mbody { padding: 0 14px 14px; font-size: 15px; line-height: 1.75; word-break: break-word; }
+  .mbody > * { margin: 0; }
+  .mbody p { margin: 2px 0; }
+  .mbody .gap { height: 8px; }
+  .mbody .h { margin: 16px 0 6px; padding: 2px 0 2px 10px; border-left: 4px solid #1f2937; font-weight: 700; font-size: 15.5px; }
+  .mbody .h.big { background: #f3f4f6; border-radius: 6px; padding: 6px 10px; border-left-color: #2563eb; }
+  .mbody > .h:first-child { margin-top: 0; }
+  .mbody .li { position: relative; padding-left: 1.1em; margin: 3px 0; }
+  .mbody .li::before { content: ''; position: absolute; left: .3em; top: .75em; width: 6px; height: 6px; border-radius: 50%; background: #9ca3af; }
+  .mbody .li.num { padding-left: 0; }
+  .mbody .li.num::before { display: none; }
+  .mbody .chk { display: flex; gap: 10px; align-items: flex-start; margin: 6px 0; padding: 8px 10px;
+                background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; cursor: pointer; }
+  .mbody .chk input { flex: none; width: 20px; height: 20px; margin: 3px 0 0; accent-color: #16a34a; }
+  .mbody .chk input:checked + span { color: #9ca3af; text-decoration: line-through; }
+  .mbody .say { margin: 6px 0; padding: 8px 12px; background: #eff6ff; border-radius: 10px; color: #1e3a8a; }
+  .mbody .sub { font-size: 14px; color: #6b7280; margin: 4px 0; }
+  .mbody .tagline { margin: 8px 0; padding: 8px 12px; background: #fef9c3; border-radius: 8px; }
+  .mbody b.lbl { color: #111827; }
+  .mbody a { color: #2563eb; }
+  .mbody .imglink { display: block; margin: 8px 0; }
+  .mbody img { display: block; max-width: 100%; height: auto; border-radius: 8px; border: 1px solid #e5e7eb; }
+  .mbody .imgs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
+  .mbody .imgs .imglink { margin: 0; }
+  .mbody .imgs img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+  .mbody .close { display: block; width: 100%; margin-top: 14px; padding: 10px; border: none; border-radius: 8px;
+                  background: #f3f4f6; color: #4b5563; font-size: 14px; font-weight: 700; }
+  .catnav { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+  .catnav button { padding: 6px 12px; border-radius: 999px; border: 1px solid #d1d5db; background: #fff;
+                   font-size: 13px; font-weight: 600; color: #374151; }
+  .catnav button span { color: #9ca3af; margin-left: 4px; font-weight: 400; }
+  .cat { scroll-margin-top: 110px; }
+  details { scroll-margin-top: 110px; }
   .newbtn { width: 100%; margin-bottom: 14px; padding: 12px; border-radius: 10px; border: 2px dashed #9ca3af;
             background: #fff; font-size: 15px; font-weight: 700; color: #1f2937; }
   .form label { display: block; font-size: 14px; font-weight: 700; margin: 14px 0 4px; }
@@ -291,6 +326,67 @@ function textBody(text, cls = 'body') {
       if (i < parts.length - 1 && imageSrc(parts[i + 1])) t = t.replace(/\n$/, '');
       if (t) box.append(t);
     }
+  });
+  return box;
+}
+
+/** 1行分の文字（URL→リンク/画像、先頭の【〇〇】や「見出し：」を太字に） */
+function inlineText(t) {
+  return String(t).split(/(https?:\/\/[^\s　]+)/g).map((p, i) => {
+    if (i % 2) {
+      const src = imageSrc(p);
+      return src
+        ? el('a', { href: p, target: '_blank', rel: 'noopener', class: 'imglink' }, el('img', { src, loading: 'lazy', alt: '画像' }))
+        : el('a', { href: p, target: '_blank', rel: 'noopener' }, p);
+    }
+    if (!p) return null;
+    const m = i === 0 && p.match(/^(【[^】]{1,12}】|[^「：:]{1,10}[：:])(.+)$/);
+    return m ? [el('b', { class: 'lbl' }, m[1]), m[2]] : p;
+  }).flat().filter(x => x != null);
+}
+
+/** マニュアル本文：行ごとに見出し・チェック項目・箇条書き・セリフを見分けて整える */
+function manualBody(text) {
+  const box = el('div', { class: 'mbody' });
+  const lines = String(text).replace(/\r/g, '').split('\n');
+  // 短くて句点のない行は見出しとみなす（「〜の場合」「〜について」「〜：」など）
+  const looksHead = s => s.length <= 30 && !/https?:/.test(s) && !/[。」）)]$/.test(s) && !/^[「（(※→例]/.test(s) &&
+    (/[：:]$/.test(s) || (!/[、。]/.test(s) && !/[：:]./.test(s)));
+  lines.forEach((raw, i) => {
+    const s = raw.trim();
+    if (!s) { box.append(el('div', { class: 'gap' })); return; }
+    const ind = raw.match(/^[ 　\t]*/)[0];
+    const lv = Math.min(3, (ind.match(/[　\t]/g) || []).length + Math.floor((ind.match(/ /g) || []).length / 2));
+    const hasNext = lines.slice(i + 1).some(l => l.trim());
+    let node, m;
+    // 写真だけの行が続くときは2枚ずつ横に並べる（タップで大きく見られる）
+    if (/^https?:\/\/\S+$/.test(s) && imageSrc(s)) {
+      const prev = box.lastElementChild;
+      const row = prev && prev.classList.contains('imgs') ? prev : box.appendChild(el('div', { class: 'imgs' }));
+      row.append(...inlineText(s));
+      return;
+    }
+    if ((m = s.match(/^[□☐■]\s*(.*)$/))) {
+      node = el('label', { class: 'chk' }, el('input', { type: 'checkbox' }), el('span', {}, inlineText(m[1])));
+    } else if ((m = s.match(/^[・•●\-－]\s*(.*)$/))) {
+      node = el('div', { class: 'li' }, inlineText(m[1]));
+    } else if (/^\d{1,2}[.．]\s/.test(s)) {
+      node = el('div', { class: 'li num' }, inlineText(s));
+    } else if (/^([①-⑳]|STEP\s*\d|第\d+位)/.test(s)) {
+      node = el('div', { class: 'h big' }, s);
+    } else if (/^「/.test(s)) {
+      node = el('div', { class: 'say' }, inlineText(s));
+    } else if (/^【/.test(s)) {
+      node = el('div', { class: 'tagline' }, inlineText(s));
+    } else if (/^[※→]/.test(s)) {
+      node = el('div', { class: 'sub' }, inlineText(s));
+    } else if (hasNext && looksHead(s)) {
+      node = el('div', { class: 'h' }, s);
+    } else {
+      node = el('p', {}, inlineText(s));
+    }
+    if (lv) node.style.marginLeft = lv + 'em';
+    box.append(node);
   });
   return box;
 }
@@ -892,18 +988,30 @@ function renderManuals() {
     // 「全店共通」→ 各店舗 の順に見出しを分け、その中をカテゴリごとに並べる
     const storeOf = m => (!m.store || m.store === '全店') ? '全店共通' : m.store;
     const stores = [...new Set(list.map(storeOf))].sort((a, b) => (a === '全店共通' ? -1 : b === '全店共通' ? 1 : 0));
+    let n = 0;
+    const item = m => {
+      const d = el('details', { open: !!q }, el('summary', {}, m.title));
+      const body = manualBody(m.body);
+      // 長い項目は下に「閉じる」を付ける（上まで戻らなくていいように）
+      if (m.body.length > 300) body.append(el('button', { class: 'close', onclick: () => { d.open = false; d.scrollIntoView({ block: 'start' }); } }, '▲ 閉じる'));
+      d.append(body);
+      return d;
+    };
     box.replaceChildren(...stores.flatMap(st => {
       const inStore = list.filter(m => storeOf(m) === st);
       const cats = [...new Set(inStore.map(m => m.cat))];
+      const ids = cats.map(() => 'mcat' + (n++));
       return [
         el('div', { class: 'group' + (st === '全店共通' ? ' common' : '') }, st === '全店共通' ? '全店共通' : st + 'のマニュアル'),
-        ...cats.flatMap(cat => [
-          el('div', { class: 'cat' }, cat),
-          ...inStore.filter(m => m.cat === cat).map(m => el('details', { open: !!q },
-            el('summary', {}, m.title), textBody(m.body))),
+        cats.length > 1 && el('div', { class: 'catnav' }, cats.map((cat, k) =>
+          el('button', { onclick: () => document.getElementById(ids[k]).scrollIntoView({ behavior: 'smooth' }) },
+            cat, el('span', {}, inStore.filter(m => m.cat === cat).length)))),
+        ...cats.flatMap((cat, k) => [
+          el('div', { class: 'cat', id: ids[k] }, cat),
+          ...inStore.filter(m => m.cat === cat).map(item),
         ]),
       ];
-    }));
+    }).filter(Boolean));
   }
   fill();
   show(error && el('div', { class: 'msg' }, error), search, box);
