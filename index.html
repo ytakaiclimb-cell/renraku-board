@@ -110,6 +110,14 @@
                    font-size: 13px; font-weight: 600; color: #374151; }
   .catnav button span { color: #9ca3af; margin-left: 4px; font-weight: 400; }
   .cat { scroll-margin-top: 110px; }
+  /* カテゴリの開閉 */
+  button.cat { display: flex; align-items: center; width: 100%; padding: 10px 12px; margin: 14px 0 8px;
+               border: 1px solid #d1d5db; border-radius: 8px; background: #f9fafb; text-align: left; cursor: pointer; }
+  button.cat .n { color: #9ca3af; font-weight: 400; margin-left: 6px; }
+  button.cat::after { content: '▼'; margin-left: auto; font-size: 11px; color: #9ca3af; }
+  button.cat.shut::after { content: '▶'; }
+  button.cat.shut { margin-bottom: 4px; }
+  .catitems.shut { display: none; }
   details { scroll-margin-top: 110px; }
   .newbtn { width: 100%; margin-bottom: 14px; padding: 12px; border-radius: 10px; border: 2px dashed #9ca3af;
             background: #fff; font-size: 15px; font-weight: 700; color: #1f2937; }
@@ -989,6 +997,23 @@ function renderManuals() {
     const storeOf = m => (!m.store || m.store === '全店') ? '全店共通' : m.store;
     const stores = [...new Set(list.map(storeOf))].sort((a, b) => (a === '全店共通' ? -1 : b === '全店共通' ? 1 : 0));
     let n = 0;
+    // 開いているカテゴリを端末に覚えておく（最初は閉じた状態。検索中は全部開く）
+    const OPEN_KEY = 'rb-manual-open';
+    let opened; try { opened = new Set(JSON.parse(localStorage.getItem(OPEN_KEY) || '[]')); } catch { opened = new Set(); }
+    const saveOpen = () => localStorage.setItem(OPEN_KEY, JSON.stringify([...opened]));
+    const catBlock = (st, cat, id, items) => {
+      const key = st + '|' + cat;
+      const shut = !q && !opened.has(key);
+      const wrap = el('div', { class: 'catitems' + (shut ? ' shut' : '') }, items);
+      const head = el('button', { class: 'cat' + (shut ? ' shut' : ''), id, onclick: () => setOpen(head.classList.contains('shut')) },
+        cat, el('span', { class: 'n' }, items.length + '件'));
+      const setOpen = open => {
+        head.classList.toggle('shut', !open); wrap.classList.toggle('shut', !open);
+        if (!q) { open ? opened.add(key) : opened.delete(key); saveOpen(); }
+      };
+      head.openCat = () => setOpen(true);
+      return [head, wrap];
+    };
     const item = m => {
       const d = el('details', { open: !!q }, el('summary', {}, m.title));
       const body = manualBody(m.body);
@@ -1004,12 +1029,9 @@ function renderManuals() {
       return [
         el('div', { class: 'group' + (st === '全店共通' ? ' common' : '') }, st === '全店共通' ? '全店共通' : st + 'のマニュアル'),
         cats.length > 1 && el('div', { class: 'catnav' }, cats.map((cat, k) =>
-          el('button', { onclick: () => document.getElementById(ids[k]).scrollIntoView({ behavior: 'smooth' }) },
+          el('button', { onclick: () => { const h = document.getElementById(ids[k]); h.openCat(); h.scrollIntoView({ behavior: 'smooth' }); } },
             cat, el('span', {}, inStore.filter(m => m.cat === cat).length)))),
-        ...cats.flatMap((cat, k) => [
-          el('div', { class: 'cat', id: ids[k] }, cat),
-          ...inStore.filter(m => m.cat === cat).map(item),
-        ]),
+        ...cats.flatMap((cat, k) => catBlock(st, cat, ids[k], inStore.filter(m => m.cat === cat).map(item))),
       ];
     }).filter(Boolean));
   }
