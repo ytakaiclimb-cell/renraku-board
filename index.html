@@ -7,17 +7,79 @@
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
-         background: #f3f4f6; color: #1f2937; font-size: 16px; line-height: 1.6; }
-  .top { position: sticky; top: 0; z-index: 2; background: #fff; border-bottom: 1px solid #e5e7eb; }
-  header { padding: 10px 16px 6px; display: flex; align-items: center; justify-content: space-between; }
-  header h1 { font-size: 18px; margin: 0; }
-  .who { font-size: 14px; color: #4b5563; }
-  .who button { margin-left: 6px; }
-  nav { display: flex; max-width: 640px; margin: 0 auto; }
-  nav button { flex: 1; padding: 10px 4px; border: none; background: none; font-size: 15px; font-weight: 700;
-               color: #6b7280; border-bottom: 3px solid transparent; }
-  nav button.on { color: #1f2937; border-bottom-color: #1f2937; }
-  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+         background: #f6f5f2; color: #22201c; font-size: 16px; line-height: 1.6; }
+  /* 上：紺色の帯（名前・見ている店舗） */
+  .top { position: sticky; top: 0; z-index: 2; background: #1f3a5f; color: #fff; }
+  header { max-width: 640px; margin: 0 auto; padding: 12px 16px 12px; }
+  header .row1 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  header h1 { font-size: 19px; margin: 0; }
+  .who { font-size: 13px; color: #d6e0ee; text-align: right; }
+  .who .linkbtn { color: #fff; font-size: 13px; text-decoration: underline; margin-left: 6px; }
+  .storepick { display: block; margin-top: 8px; }
+  .storepick span { display: block; font-size: 12px; color: #d6e0ee; }
+  .storepick select { width: 100%; min-height: 44px; margin-top: 2px; padding: 0 12px; border-radius: 10px;
+    border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.12); color: #fff; font-size: 16px; font-weight: 700;
+    font-family: inherit; appearance: none; -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M2 4l4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 14px center; }
+  .storepick select option { color: #22201c; }
+  /* 下：画面の切り替え（親指で押せるように下に置く） */
+  nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; justify-content: center;
+        background: #fff; border-top: 1px solid #e6e2da; padding: 4px 0 calc(6px + env(safe-area-inset-bottom)); }
+  nav:empty { display: none; }
+  nav button { flex: 1; max-width: 160px; min-height: 52px; padding: 6px 2px; border: none; background: none; font-size: 13px; font-weight: 700;
+               color: #6f6a61; position: relative; }
+  nav button.on { color: #1f3a5f; }
+  nav button.on::before { content: ''; position: absolute; top: -5px; left: 25%; right: 25%; height: 3px; border-radius: 2px; background: #1f3a5f; }
+  nav button .count { position: absolute; top: 2px; margin-left: 2px; }
+  main { max-width: 640px; margin: 0 auto; padding: 14px 16px 96px; }
+  /* 差出人で絞り込む */
+  .filters { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px 12px; padding: 0 16px 2px; }
+  .filters button { flex: none; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #d4d0c8;
+                    background: #fff; color: #22201c; font-size: 14px; font-weight: 700; }
+  .filters button.on { background: #22201c; color: #fff; border-color: #22201c; }
+  /* 連絡カードの頭：だれから → だれへ */
+  .from { display: flex; gap: 10px; align-items: center; }
+  .avatar { flex: none; width: 38px; height: 38px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 700;
+            display: flex; align-items: center; justify-content: center; background: #6b5b2e; }
+  .avatar.r-本部 { background: #8a1c1c; } .avatar.r-SV { background: #1f5fa8; } .avatar.r-店長 { background: #2f6b3a; }
+  .from .who2 { flex: 1; min-width: 0; font-size: 13px; color: #5f5a51; line-height: 1.45; }
+  .from .who2 b { color: #22201c; }
+  .from .when { font-size: 12px; color: #6f6a61; }
+  .card .badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .card .badges:empty { display: none; }
+  /* 動画のリンク（YouTube）はカードにする */
+  .vlink { display: flex; gap: 10px; align-items: center; margin: 8px 0; padding: 8px; border: 1px solid #e6e2da;
+           border-radius: 10px; text-decoration: none; color: #22201c; white-space: normal; }
+  .vlink .th { position: relative; flex: none; width: 112px; height: 63px; border-radius: 6px; overflow: hidden; background: #2b2a27; }
+  .vlink .th img { width: 100%; height: 100%; object-fit: cover; border: none; border-radius: 0; margin: 0; }
+  .vlink .th::after { content: '▶'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+                      color: #fff; font-size: 20px; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+  .vlink .t { font-size: 14px; font-weight: 700; }
+  .vlink .s { display: block; font-size: 12px; color: #6f6a61; font-weight: 400; }
+  /* 入る画面（店舗 → 名前） */
+  .steps { display: flex; gap: 6px; margin-bottom: 10px; }
+  .steps span { flex: 1; height: 4px; border-radius: 2px; background: #d4d0c8; }
+  .steps span.on { background: #1f3a5f; }
+  .pickgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+  .pickgrid button { min-height: 52px; padding: 4px; border-radius: 12px; border: 1px solid #d4d0c8; background: #fff;
+                     font-size: 16px; font-weight: 600; color: #22201c; word-break: break-all; }
+  .pickgrid button.on { background: #1f3a5f; color: #fff; border-color: #1f3a5f; }
+  /* 誰が読んだか */
+  .tally { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+  .tally div { background: #faf9f6; border: 1px solid #e6e2da; border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 700; }
+  .tally b { display: block; font-size: 22px; color: #22201c; line-height: 1.3; }
+  .tally .g { color: #1d6b3e; } .tally .y { color: #8a5a00; } .tally .r { color: #b42318; border: 2px solid #b42318; padding: 5px 9px; }
+  .tally .r.zero { color: #6f6a61; border: 1px solid #e6e2da; padding: 6px 10px; }
+  .meter { height: 8px; border-radius: 4px; background: #e6e2da; margin-top: 8px; overflow: hidden; display: flex; }
+  .meter span { display: block; height: 100%; }
+  .namegroup { margin-top: 10px; }
+  .namegroup h3 { margin: 0 0 4px; font-size: 14px; }
+  .namegroup .st { font-size: 12px; color: #6f6a61; margin: 6px 0 2px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tags span { padding: 2px 10px; border-radius: 999px; font-size: 14px; font-weight: 700; background: #f1efe9; color: #22201c; }
+  .tags.red span { background: #fde8e6; color: #8f1d14; }
+  .tags span small { font-weight: 400; color: #6f6a61; margin-left: 4px; }
   .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
   .tabs button { flex: 1; padding: 8px; border-radius: 10px; border: 1px solid #d1d5db;
                  background: #fff; font-size: 14px; font-weight: 600; color: #4b5563; }
@@ -159,7 +221,7 @@
   .replies .n { font-weight: 700; display: inline-block; min-width: 72px; }
   .badge.shift { background: #ffedd5; color: #9a3412; }
   .preview-label { font-size: 13px; font-weight: 700; color: #6b7280; margin: 18px 0 6px; }
-  .sync { font-size: 12px; color: #9ca3af; font-weight: 400; margin-left: 8px; }
+  .sync { font-size: 12px; color: #d6e0ee; font-weight: 400; margin-left: 8px; }
   .reads { margin-top: 10px; font-size: 14px; border-top: 1px solid #e5e7eb; padding-top: 8px; }
   .reads .sum { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
   .reads .row { margin: 4px 0; }
@@ -170,12 +232,15 @@
 <body>
 <div class="top">
   <header>
-    <h1>連絡ボード<span class="sync" id="sync"></span></h1>
-    <div class="who" id="who"></div>
+    <div class="row1">
+      <h1>連絡ボード<span class="sync" id="sync"></span></h1>
+      <div class="who" id="who"></div>
+    </div>
+    <div id="storebox"></div>
   </header>
-  <nav id="nav"></nav>
 </div>
 <main id="app"><div class="loading">読み込み中…</div></main>
+<nav id="nav"></nav>
 
 <script>
 const KEY = 'renraku_board_name';
@@ -195,7 +260,7 @@ let pin = localStorage.getItem(PIN_KEY) || '';
 let lastSync = 0;             // 最後にサーバーから読んだ時刻
 let syncing = null;           // 読み込み中の Promise
 const pending = {};           // 送信中の返答（裏の更新で元に戻らないように）
-const emptyCompose = () => ({ id: '', title: '', body: '', store: '全店', important: false, due: '', category: '', reply: '' });
+const emptyCompose = () => ({ id: '', title: '', body: '', store: '全店', important: false, due: '', category: '', reply: '', audience: '全員' });
 const SHIFT = 'シフト募集';
 // 返答が済んだ状態（理解した、またはシフト募集に返答した）
 const isDone = n => n.reply === SHIFT ? ['出れる', '時間指定', '出れない'].includes(n.status) : n.status === '理解';
@@ -205,11 +270,19 @@ let uploading = false;
 let categories = [];          // 連絡のカテゴリ
 let storeList = [];           // 連絡を出せる店舗
 let allNotices = null;        // 管理者用：掲載中の連絡すべて
+const VIEW_KEY = 'renraku_board_view', STORE_KEY = 'renraku_board_store';
+let viewStore = localStorage.getItem(VIEW_KEY) || '';  // SV・本部が見ている店舗
+let myInfo = null;            // サーバーから来た自分の情報（役割・見られる店舗）
+let counts = null;            // 店舗ごとの人数（連絡を出す人だけ。「届く人：○名」用）
+let fromFilter = '';          // 差出人（本部／SV／店長）で絞り込み
+let manageMine = true;        // 「出した連絡」で自分の分だけ見るか
+const ROLE_LIST = ['本部', 'SV', '店長'];
 
 const app = document.getElementById('app');
 const who = document.getElementById('who');
 const nav = document.getElementById('nav');
 const syncEl = document.getElementById('sync');
+const storeboxEl = document.getElementById('storebox');
 
 /* ---- サーバー呼び出し ----
  * Google上で開いたとき：google.script.run を使う
@@ -236,10 +309,16 @@ async function call(fn, ...args) {
   });
 }
 if (!inGas && !useApi) {
-  const staff = [{ name: '山田', store: 'A店', admin: true }, { name: '佐藤', store: 'B店', admin: false }];
+  const staff = [
+    { name: '山田', store: 'A店', admin: true, role: 'SV', area: ['A店', 'B店'] },
+    { name: '佐藤', store: 'B店', admin: true, role: '店長', area: [] },
+    { name: '鈴木', store: 'A店', admin: false, role: 'スタッフ', area: [] },
+    { name: '田中', store: '本部', admin: true, role: '本部', area: [] },
+  ];
   const data = [
-    { id: '2', date: '11/28', store: '全店', important: true, title: '年末年始の営業時間', body: '12/31は18時閉店、1/1は休業です。', due: '12/10', status: '', comment: '' },
-    { id: '1', date: '11/20', store: 'A店', important: false, title: 'シューズの置き場所', body: '受付裏の棚に移動しました。', due: '', status: '', comment: '' },
+    { id: '3', date: '12/9', store: 'A店', important: false, title: '12/23 午後のシフト募集', body: '13時〜18時で1名募集します。', due: '', status: '', comment: '', reply: 'シフト募集', from: '山田', fromRole: 'SV', audience: '全員' },
+    { id: '2', date: '11/28', store: '全店', important: true, title: '年末年始の営業時間', body: '12/31は18時閉店、1/1は休業です。\n案内のしかた https://youtu.be/dQw4w9WgXcQ', due: '12/10', status: '', comment: '', from: '田中', fromRole: '本部', audience: '全員' },
+    { id: '1', date: '11/20', store: 'A店', important: false, title: 'シューズの置き場所', body: '受付裏の棚に移動しました。', due: '', status: '', comment: '', category: '店舗' },
   ];
   const ho = [{ at: '11/29(土) 21:10', name: '佐藤', body: 'レジ横の電球が切れかけています。\n替えは倉庫の上の棚です。' }];
   const man = [
@@ -257,7 +336,14 @@ if (!inGas && !useApi) {
     return p;
   };
   run.getStaff = () => later(staff);
-  run.init = n => later({ me: staff.find(s => s.name === n), notices: data, handovers: ho, manuals: man, categories: cats, stores: shops });
+  const areaOf = m => m.role === '本部' ? shops : m.role === 'SV' ? m.area : [m.store];
+  run.init = (n, v) => {
+    const m = staff.find(s => s.name === n), area = areaOf(m);
+    const view = area.includes(v) ? v : area[0];
+    later({ me: Object.assign({}, m, { area, view }), notices: data.filter(d => d.from !== n && (d.store === '全店' || d.store.split('、').includes(view))),
+      handovers: ho, manuals: man, categories: cats, stores: shops,
+      counts: { 'A店': { '店長': 1, '全員': 12 }, 'B店': { '店長': 1, '全員': 10 } } });
+  };
   run.getNotices = () => later(data);
   run.getManuals = () => later(man);
   run.getHandovers = () => later(ho);
@@ -270,7 +356,9 @@ if (!inGas && !useApi) {
   };
   run.checkAdmin = (n, p) => later(true);
   run.postNotice = (n, p, x) => {
+    const m = staff.find(s => s.name === n);
     data.unshift({ id: String(data.length + 1), date: '今', store: x.store, important: x.important, title: x.title, category: x.category, reply: x.reply,
+      from: n, fromRole: m.role, audience: x.audience,
       body: x.body, due: x.due, status: '', asked: false, comment: '', answer: '' });
     later(data);
   };
@@ -281,13 +369,14 @@ if (!inGas && !useApi) {
   run.getStores = () => later(shops);
   run.addStore = (n, p, s) => { if (!shops.includes(s)) shops.push(s); later(shops); };
   run.addCategory = (n, p, c) => { if (!cats.includes(c)) cats.push(c); later(cats); };
-  const all = () => data.map(d => Object.assign({ dueRaw: '' }, d, d.reply === SHIFT ? { replies: [
+  const all = () => data.map(d => Object.assign({ dueRaw: '', mine: d.from === '山田', canEdit: true }, d, d.reply === SHIFT ? { replies: [
     { name: '山田', store: 'A店', status: d.status, note: d.note || '' }, { name: '佐藤', store: 'B店', status: '', note: '' }] }
     : { reads: [
-      { name: '山田', store: 'A店', state: d.status === '理解' ? '理解' : d.status === '質問' ? (d.answer ? '回答済' : '質問') : '未', question: d.comment || '', answer: d.answer || '' },
-      { name: '佐藤', store: 'B店', state: '質問', question: '何時からですか？', answer: '' },
-      { name: '鈴木', store: 'A店', state: '理解', question: '', answer: '' },
-      { name: '田中', store: 'B店', state: '未', question: '', answer: '' }] }));
+      { name: '高橋', store: 'A店', state: '未', question: '', answer: '' },
+      { name: '佐藤', store: 'B店', role: '店長', state: '質問', question: '何時からですか？', answer: '' },
+      { name: '鈴木', store: 'A店', state: '理解', at: '12/8 11:02', question: '', answer: '' },
+      { name: '伊藤', store: 'A店', state: '理解', at: '12/8 10:15', question: '', answer: '' },
+      { name: '小林', store: 'B店', state: '未', question: '', answer: '' }] }));
   run.getAllNotices = () => later(all());
   run.editNotice = (n, p, id, x) => { Object.assign(data.find(d => d.id === id), x, { id }); later(all()); };
   run.deleteNotice = (n, p, id) => { data.splice(data.findIndex(d => d.id === id), 1); later(all()); };
@@ -316,13 +405,28 @@ function imageSrc(url) {
   return null;
 }
 
-/** 本文（URLはリンクに、画像のURLは画像にする） */
+/** YouTubeの動画なら、その動画のIDを返す */
+function youtubeId(url) {
+  const m = url.match(/(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/);
+  return m ? m[1] : null;
+}
+/** 動画のリンクを、サムネイル付きのカードにする（タップでYouTubeが開いて再生） */
+function videoCard(url, id) {
+  return el('a', { href: url, target: '_blank', rel: 'noopener', class: 'vlink' },
+    el('span', { class: 'th' }, el('img', { src: 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg', loading: 'lazy', alt: '' })),
+    el('span', { class: 't' }, '動画を見る', el('span', { class: 's' }, 'YouTube・タップで再生')));
+}
+/** 1行を取る部品（画像・動画）か */
+const isBlock = url => !!(imageSrc(url) || youtubeId(url));
+
+/** 本文（URLはリンクに、画像のURLは画像に、YouTubeは動画カードにする） */
 function textBody(text, cls = 'body') {
   const box = el('div', { class: cls });
   const parts = String(text).split(/(https?:\/\/[^\s　]+)/g);
   parts.forEach((part, i) => {
     if (i % 2) {
-      const src = imageSrc(part);
+      const src = imageSrc(part), yt = youtubeId(part);
+      if (yt) { box.append(videoCard(part, yt)); return; }
       box.append(src
         ? el('a', { href: part, target: '_blank', rel: 'noopener', class: 'imglink' },
             el('img', { src, loading: 'lazy', alt: '画像' }))
@@ -330,8 +434,8 @@ function textBody(text, cls = 'body') {
     } else if (part) {
       // 画像の前後の改行は詰める（画像自体が1行分の幅を取るため）
       let t = part;
-      if (i > 0 && imageSrc(parts[i - 1])) t = t.replace(/^\n/, '');
-      if (i < parts.length - 1 && imageSrc(parts[i + 1])) t = t.replace(/\n$/, '');
+      if (i > 0 && isBlock(parts[i - 1])) t = t.replace(/^\n/, '');
+      if (i < parts.length - 1 && isBlock(parts[i + 1])) t = t.replace(/\n$/, '');
       if (t) box.append(t);
     }
   });
@@ -342,7 +446,8 @@ function textBody(text, cls = 'body') {
 function inlineText(t) {
   return String(t).split(/(https?:\/\/[^\s　]+)/g).map((p, i) => {
     if (i % 2) {
-      const src = imageSrc(p);
+      const src = imageSrc(p), yt = youtubeId(p);
+      if (yt) return videoCard(p, yt);
       return src
         ? el('a', { href: p, target: '_blank', rel: 'noopener', class: 'imglink' }, el('img', { src, loading: 'lazy', alt: '画像' }))
         : el('a', { href: p, target: '_blank', rel: 'noopener' }, p);
@@ -402,39 +507,87 @@ function manualBody(text) {
 function show(...nodes) { app.replaceChildren(...nodes.flat().filter(Boolean)); }
 function loading() { show(el('div', { class: 'loading' }, '読み込み中…')); }
 
-/* ---- ログイン ---- */
+/* ---- 上の帯（名前・役割・見ている店舗） ---- */
 function renderWho() {
   who.replaceChildren();
-  if (me) who.append(me + ' さん', el('button', { class: 'linkbtn', onclick: logout }, '名前を変更'));
+  storeboxEl.replaceChildren();
+  if (!me) return;
+  const role = myInfo && myInfo.role && myInfo.role !== 'スタッフ' ? '・' + myInfo.role : '';
+  const area = (myInfo && myInfo.area) || [];
+  const shop = area.length > 1 ? '' : ((myInfo && (myInfo.view || myInfo.store)) || '') ;
+  who.append((shop ? shop + '・' : '') + me + ' さん' + role,
+    el('button', { class: 'linkbtn', onclick: logout }, '変更'));
+  if (area.length > 1) {
+    const sel = el('select', { 'aria-label': '見ている店舗', onchange: e => switchStore(e.target.value) },
+      area.map(s => el('option', { value: s, selected: s === viewStore }, s)));
+    storeboxEl.append(el('label', { class: 'storepick' }, el('span', {}, '見ている店舗（' + area.length + '店舗）'), sel));
+  }
 }
 
+/** SV・本部が見る店舗を切り替える */
+function switchStore(v) {
+  if (!v || v === viewStore) return;
+  viewStore = v; localStorage.setItem(VIEW_KEY, v);
+  notices = handovers = manuals = null; lastSync = 0; syncing = null; fromFilter = '';
+  go(view);
+}
+
+/* ---- 入る画面：店舗を選ぶ → 名前を選ぶ（店舗は端末に覚えておく） ---- */
+let loginStore = localStorage.getItem(STORE_KEY) || '';
+let loginName = '';
+
 async function showLogin() {
-  me = ''; notices = handovers = manuals = null;
+  me = ''; notices = handovers = manuals = null; myInfo = null;
   renderWho(); nav.replaceChildren();
   loading();
   let staff;
   try { staff = await call('getStaff'); }
   catch (e) { show(el('div', { class: 'msg' }, '読み込みに失敗しました。通信環境を確認して再読み込みしてください。')); return; }
+  loginName = '';
+  renderLogin(staff);
+}
+
+function renderLogin(staff) {
+  const label = s => s || '店舗未設定';
   const stores = [...new Set(staff.map(s => s.store))];
-  const select = el('select', {},
-    el('option', { value: '' }, '名前を選んでください'),
-    stores.map(st => el('optgroup', { label: st || '店舗未設定' },
-      staff.filter(s => s.store === st).map(s => el('option', { value: s.name }, s.name)))));
-  const start = el('button', { class: 'btn ok', style: 'width:100%', onclick: () => {
-    if (!select.value) return;
-    me = select.value; localStorage.setItem(KEY, me);
+  if (stores.length === 1) loginStore = stores[0];
+  if (!stores.includes(loginStore)) loginStore = '';
+  const steps = n => el('div', { class: 'steps' }, [1, 2].map(k => el('span', { class: k <= n ? 'on' : '' })));
+
+  if (!loginStore) {
+    show(el('div', { class: 'login' },
+      steps(1),
+      el('h2', { style: 'margin:0;font-size:18px' }, 'あなたの店舗を選んでください'),
+      el('div', { class: 'meta' }, '本部・SVの人は、自分が所属している店舗を選びます'),
+      el('div', { class: 'pickgrid' }, stores.map(st => el('button', { onclick: () => {
+        loginStore = st; localStorage.setItem(STORE_KEY, st); loginName = ''; renderLogin(staff);
+      } }, label(st))))));
+    return;
+  }
+  const people = staff.filter(s => s.store === loginStore);
+  const start = () => {
+    if (!loginName) return;
+    me = loginName; localStorage.setItem(KEY, me);
+    localStorage.removeItem(VIEW_KEY); viewStore = '';
     setMe(staff); go('notice');
-  } }, 'はじめる');
+  };
   show(el('div', { class: 'login' },
-    el('h2', { style: 'margin:0;font-size:17px' }, 'あなたの名前を選んでください'),
-    el('div', { class: 'meta' }, '次回からは自動で表示されます'),
-    select, start));
+    steps(2),
+    el('h2', { style: 'margin:0;font-size:18px' }, 'あなたの名前を選んでください'),
+    stores.length > 1 && el('button', { class: 'linkbtn', style: 'min-height:40px;font-size:15px', onclick: () => {
+      loginStore = ''; localStorage.removeItem(STORE_KEY); renderLogin(staff);
+    } }, label(loginStore) + '（店舗を選び直す）'),
+    el('div', { class: 'pickgrid' }, people.map(p => el('button', { class: loginName === p.name ? 'on' : '',
+      onclick: () => { loginName = p.name; renderLogin(staff); } }, p.name))),
+    el('div', { class: 'meta', style: 'margin-top:14px' }, '次回からは自動で入ります'),
+    el('button', { class: 'btn ok', style: 'width:100%;margin-top:8px', disabled: !loginName, onclick: start },
+      loginName ? loginName + ' さんで はじめる' : '名前を選んでください')));
 }
 
 function logout() {
   if (me) localStorage.removeItem(cacheKey());
-  [KEY, ADMIN_KEY, PIN_KEY].forEach(k => localStorage.removeItem(k));
-  isAdmin = false; pin = ''; lastSync = 0;
+  [KEY, ADMIN_KEY, PIN_KEY, VIEW_KEY].forEach(k => localStorage.removeItem(k));
+  isAdmin = false; pin = ''; lastSync = 0; viewStore = ''; myInfo = null; counts = null;
   categories = []; storeList = []; allNotices = null;
   showLogin();
 }
@@ -455,13 +608,15 @@ function loadCache() {
     if (!c) return false;
     ({ notices, handovers, manuals } = c);
     categories = c.categories || []; storeList = c.stores || [];
+    myInfo = c.myInfo || null; counts = c.counts || null;
+    if (c.view && c.view !== viewStore) { notices = handovers = manuals = null; return false; } // 別の店舗のデータは使わない
     if (isAdmin && c.allNotices) allNotices = c.allNotices;
     return true;
   } catch (e) { return false; }
 }
 function saveCache() {
   try {
-    localStorage.setItem(cacheKey(), JSON.stringify({ notices, handovers, manuals,
+    localStorage.setItem(cacheKey(), JSON.stringify({ notices, handovers, manuals, myInfo, counts, view: viewStore,
       categories, stores: storeList, allNotices: isAdmin ? allNotices : null }));
   } catch (e) { /* 容量オーバーなどは無視 */ }
 }
@@ -493,12 +648,18 @@ function softRender() {
 function refresh() {
   if (syncing) return syncing;
   syncEl.textContent = '更新中…';
-  syncing = call('init', me)
+  const asked = viewStore;
+  const p = syncing = call('init', me, viewStore)
     .then(d => {
+      if (asked !== viewStore) return; // 読み込み中に店舗を切り替えたら、古い店舗の結果は捨てる
       applyMe(d.me);
+      myInfo = d.me || null;
+      if (myInfo && myInfo.view) { viewStore = myInfo.view; localStorage.setItem(VIEW_KEY, viewStore); }
       notices = d.notices; handovers = d.handovers; manuals = d.manuals;
       if (d.categories) categories = d.categories;
       if (d.stores) storeList = d.stores;
+      if (d.counts) counts = d.counts;
+      renderWho();
       applyPending();
       lastSync = Date.now();
       saveCache();
@@ -508,8 +669,8 @@ function refresh() {
       if (String(e && e.message || e).includes('名前が見つかりません')) { logout(); return; }
       throw e;
     })
-    .finally(() => { syncing = null; syncEl.textContent = ''; });
-  return syncing;
+    .finally(() => { if (syncing === p) { syncing = null; syncEl.textContent = ''; } });
+  return p;
 }
 
 /* ---- 画面切り替え ---- */
@@ -517,7 +678,9 @@ function renderNav() {
   const todo = notices ? notices.filter(n => !isDone(n)).length : 0;
   const item = (key, label, badge) => el('button', { class: view === key ? 'on' : '', onclick: () => go(key) },
     label, badge ? el('span', { class: 'count' }, badge) : null);
-  nav.replaceChildren(item('notice', '連絡', todo), item('handover', '申し送り'), item('manual', 'マニュアル'));
+  const items = [item('notice', '連絡', todo), item('handover', '申し送り'), item('manual', 'マニュアル')];
+  if (isAdmin) items.splice(1, 0, item('manage', '出した連絡'));
+  nav.replaceChildren(...items);
 }
 
 /** 画面を切り替える。手元にデータがあればすぐ表示し、古ければ裏で読み直す */
@@ -571,7 +734,7 @@ async function sendAck(id, status, comment) {
   openQ = ''; error = '';
   render(); saveCache();
   try {
-    const fresh = await call('ack', id, me, status, comment || '');
+    const fresh = await call('ack', id, me, status, comment || '', viewStore);
     delete pending[id];
     notices = fresh; applyPending(); saveCache();
     softRender();
@@ -596,20 +759,41 @@ function qaBox(n) {
       : n.status === '質問' && el('div', { class: 'wait' }, '回答待ちです。回答が来たらここに表示されます'));
 }
 
+/** 差出人の役割（古い連絡はカテゴリから読み替える：本社→本部、SV→SV、店舗→店長） */
+function senderRole(n) {
+  if (n.fromRole) return n.fromRole;
+  return { '本社': '本部', '本部': '本部', 'SV': 'SV', '店舗': '店長' }[n.category] || '';
+}
+/** 宛先の文字：「全店のスタッフ全員」「A店、B店の店長」など */
+function toText(n) {
+  const where = !n.store || n.store === '全店' ? '全店' : n.store;
+  return where + (n.audience === '店長' ? 'の店長' : 'のスタッフ全員');
+}
+/** カードの頭：だれから → だれへ（丸いアイコン・日付） */
+function cardHead(n) {
+  const role = senderRole(n);
+  const name = n.from ? n.from + (role ? '（' + role + '）' : '') : (role || n.category || '連絡');
+  return el('div', { class: 'from' },
+    el('span', { class: 'avatar r-' + role, 'aria-hidden': 'true' }, role || (n.category || '連絡').slice(0, 2)),
+    el('div', { class: 'who2' }, el('b', {}, name), ' → ', toText(n),
+      el('div', { class: 'when' }, (n.date || '') + (n.date ? ' 掲載' : ''))));
+}
+
 function noticeCard(n) {
   const answered = n.status === '質問' && n.answer;
   const shift = n.reply === SHIFT;
+  const role = senderRole(n);
   const statusBadge = shift ? (isDone(n) ? el('span', { class: 'badge green' }, '返答済み') : null)
     : n.status === '理解' ? el('span', { class: 'badge green' }, '理解済み')
     : answered ? el('span', { class: 'badge blue' }, '回答あり')
     : n.status === '質問' ? el('span', { class: 'badge yellow' }, '質問中') : null;
   const c = el('div', { class: 'card' + (n.important ? ' important' : '') },
-    el('div', { class: 'meta' },
+    cardHead(n),
+    el('div', { class: 'badges' },
       n.important && el('span', { class: 'badge red' }, '重要'),
       shift && el('span', { class: 'badge shift' }, 'シフト募集'),
-      n.category && el('span', { class: 'badge cat' }, n.category),
-      el('span', { class: 'badge gray' }, n.store),
-      el('span', {}, n.date + ' 掲載'),
+      n.category && n.category !== role && !(role === '本部' && n.category === '本社') && !(role === '店長' && n.category === '店舗')
+        && el('span', { class: 'badge cat' }, n.category),
       statusBadge),
     el('h2', {}, n.title),
     textBody(n.body),
@@ -660,18 +844,24 @@ function shiftReply(c, n) {
 
 function renderNotices() {
   const all = notices || [];
-  const todo = all.filter(n => !isDone(n));
-  const done = all.filter(isDone);
+  const roleOf = n => senderRole(n) || 'その他';
+  const roles = [...ROLE_LIST, 'その他'].filter(r => all.some(n => roleOf(n) === r));
+  if (fromFilter && !roles.includes(fromFilter)) fromFilter = '';
+  const shown = fromFilter ? all.filter(n => roleOf(n) === fromFilter) : all;
+  const todo = shown.filter(n => !isDone(n));
+  const done = shown.filter(isDone);
   const list = tab === 'todo' ? todo : done;
+  const todoOf = r => all.filter(n => !isDone(n) && (!r || roleOf(n) === r)).length;
+  const chip = (r, label) => el('button', { class: fromFilter === r ? 'on' : '', onclick: () => { fromFilter = r; render(); } },
+    label, todoOf(r) ? ' ' + todoOf(r) : '');
   show(
     error && el('div', { class: 'msg' }, error),
     notice && el('div', { class: 'ok-msg' }, notice,
       el('a', { class: 'btn line', target: '_blank', rel: 'noopener',
         href: 'https://line.me/R/share?text=' + encodeURIComponent('連絡ボードに新しい連絡があります\n' + location.href.split('#')[0]) },
         'LINEで知らせる')),
-    isAdmin && el('div', { class: 'adminbar' },
-      el('button', { class: 'newbtn', onclick: () => { compose = emptyCompose(); go('compose'); } }, '＋ 連絡を作る'),
-      el('button', { class: 'newbtn', onclick: () => go('manage') }, '✎ 編集・確認状況')),
+    isAdmin && el('button', { class: 'newbtn', onclick: () => { compose = emptyCompose(); go('compose'); } }, '＋ 連絡を出す'),
+    roles.length > 1 && el('div', { class: 'filters' }, chip('', 'すべて'), roles.map(r => chip(r, r))),
     el('div', { class: 'tabs' },
       el('button', { class: tab === 'todo' ? 'on' : '', onclick: () => { tab = 'todo'; render(); } },
         '未確認', todo.length ? el('span', { class: 'count' }, todo.length) : null),
@@ -743,14 +933,22 @@ function renderCompose() {
   }
   if (!pin) { renderPinForm(); return; }
 
+  // 役割ごとに出せる範囲：本部＝どこでも／SV＝担当店舗／店長＝自分の店舗のスタッフ全員
+  const myRole = myInfo && myInfo.role && myInfo.role !== 'スタッフ' ? myInfo.role : '';
+  const myArea = (myInfo && myInfo.area) || storeList;
+  if (myRole === '店長') { compose.audience = '全員'; compose.store = myInfo.store; }
+  const sendStores = () => compose.store === '全店' ? (myRole === 'SV' ? myArea : Object.keys(counts || {}))
+    : compose.store.split(/[、,，\s]+/).filter(Boolean);
+  const sendStoreText = () => compose.store === '全店' && myRole === 'SV' ? myArea.join('、') : compose.store;
+  const headCount = () => counts ? sendStores().reduce((t, st) => t + ((counts[st] || {})[compose.audience] || 0), 0) : null;
   const preview = el('div');
   const updatePreview = () => {
     preview.replaceChildren(el('div', { class: 'card' + (compose.important ? ' important' : '') },
-      el('div', { class: 'meta' },
+      cardHead({ from: me, fromRole: myRole, store: sendStoreText(), audience: compose.audience, category: compose.category }),
+      el('div', { class: 'badges' },
         compose.important && el('span', { class: 'badge red' }, '重要'),
         compose.reply === SHIFT && el('span', { class: 'badge shift' }, 'シフト募集'),
-        compose.category && el('span', { class: 'badge cat' }, compose.category),
-        el('span', { class: 'badge gray' }, compose.store)),
+        compose.category && el('span', { class: 'badge cat' }, compose.category)),
       el('h2', {}, compose.title || '（タイトル）'),
       textBody(compose.body || '（本文）'),
       compose.due && el('div', { class: 'due' }, '期限：' + compose.due.slice(5).replace('-', '/').replace(/^0/, '')),
@@ -816,11 +1014,22 @@ function renderCompose() {
     catch (e) { error = handleAdminError(e); }
     busy = false; render();
   };
-  const storeChips = el('div', { class: 'chips' },
-    el('button', { class: picked.length ? '' : 'on', disabled: busy, onclick: () => setStores([]) }, '全店'),
-    storeList.map(s => el('button', { class: picked.includes(s) ? 'on' : '', disabled: busy,
-      onclick: () => setStores(picked.includes(s) ? picked.filter(x => x !== s) : [...picked, s]) }, s)),
-    el('button', { class: 'add', disabled: busy, onclick: addShop }, '＋ 追加'));
+  const chipStores = myRole === 'SV' ? myArea : storeList;
+  const storeChips = myRole === '店長'
+    ? el('div', { class: 'hint', style: 'font-size:15px;color:#22201c' }, myInfo.store + ' のスタッフ全員に出します')
+    : el('div', { class: 'chips' },
+      el('button', { class: picked.length ? '' : 'on', disabled: busy, onclick: () => setStores([]) }, myRole === 'SV' ? '担当店すべて' : '全店'),
+      chipStores.map(s => el('button', { class: picked.includes(s) ? 'on' : '', disabled: busy,
+        onclick: () => setStores(picked.includes(s) ? picked.filter(x => x !== s) : [...picked, s]) }, s)),
+      myRole !== 'SV' && el('button', { class: 'add', disabled: busy, onclick: addShop }, '＋ 追加'));
+  // だれに出す？（本部・SVだけ選べる）
+  const audienceChips = (myRole === '本部' || myRole === 'SV') && el('div', { class: 'chips' },
+    [['店長', '店長だけ'], ['全員', 'スタッフ全員']].map(([v, label]) =>
+      el('button', { class: compose.audience === v ? 'on' : '', disabled: busy, onclick: () => { compose.audience = v; render(); } }, label)));
+  const n = headCount();
+  const reach = n != null && el('div', { class: 'ok-msg', style: 'margin:12px 0 0;background:#e8f1fc;color:#123e70' },
+    el('b', {}, '届く人：'), sendStoreText() === '全店' ? '全店' : sendStoreText(), ' の', compose.audience === '店長' ? '店長 ' : 'スタッフ ', n + '名',
+    compose.audience === '店長' && el('div', { style: 'font-size:13px' }, '「店長だけ」の連絡は、スタッフの画面には出ません'));
 
   // 返答のしかた：ふつうの連絡（理解しました）か、シフト募集（出れる／時間指定／出れない）
   const replyChips = el('div', { class: 'chips' },
@@ -834,8 +1043,9 @@ function renderCompose() {
     if (busy || uploading) return;
     if (categories.length && !compose.category) { error = 'カテゴリを選んでください。'; render(); return; }
     if (!compose.title.trim()) { error = 'タイトルを書いてください。'; render(); return; }
+    const cnt = headCount();
     if (!confirm(editing ? 'この内容に書き換えます。よろしいですか？'
-      : '「' + compose.store + '」のスタッフに掲載します。よろしいですか？')) return;
+      : '「' + toText({ store: sendStoreText(), audience: compose.audience }) + '」' + (cnt != null ? '（' + cnt + '名）' : '') + 'に掲載します。よろしいですか？')) return;
     busy = true; render();
     try {
       if (editing) {
@@ -846,7 +1056,7 @@ function renderCompose() {
         go('manage', true);
         return;
       }
-      notices = await call('postNotice', me, pin, compose);
+      notices = await call('postNotice', me, pin, compose, viewStore);
       allNotices = null; saveCache();
       compose = emptyCompose(); tab = 'todo';
       notice = '掲載しました。LINEでみんなに知らせましょう。';
@@ -868,14 +1078,16 @@ function renderCompose() {
       el('label', {}, '本文'), body,
       el('div', { class: 'tools' }, imgBtn), file,
       el('div', { class: 'hint' }, '画像は本文のカーソルの位置に入ります。URLは本文にそのまま貼ってください'),
-      el('label', {}, '共有する店舗'), storeChips,
-      el('div', { class: 'hint' }, '複数選べます。「全店」はすべての店舗のスタッフに表示されます'),
+      audienceChips && el('label', {}, 'だれに出す？'), audienceChips,
+      el('label', {}, 'どの店舗？'), storeChips,
+      myRole !== '店長' && el('div', { class: 'hint' }, '複数選べます'),
+      reach,
       el('label', {}, '期限（なくてもOK）'), due,
       el('label', { class: 'check' }, important, '重要（赤い印を付ける）'),
       el('div', { class: 'actions' },
         el('button', { class: 'btn sub', disabled: busy, onclick: back }, 'もどる'),
         el('button', { class: 'btn ok', disabled: busy || uploading, onclick: submit },
-          busy ? '送信中…' : editing ? '書き換える' : '掲載する'))),
+          busy ? '送信中…' : editing ? '書き換える' : (headCount() != null ? headCount() + '名に出す' : '掲載する')))),
     el('div', { class: 'preview-label' }, 'スタッフにはこう見えます'),
     preview);
 }
@@ -903,65 +1115,87 @@ function replyList(list) {
     el('div', {}, el('span', { class: 'n', style: 'color:#b91c1c' }, '未返答 ' + who('').length), names(who(''))));
 }
 
-/** ふつうの連絡で、誰が確認したか（管理者用） */
+/** 名前を店舗ごとにまとめた名札（店舗が1つだけなら店舗名は出さない） */
+function nameTags(list, red, extra) {
+  const stores = [...new Set(list.map(r => r.store))];
+  const tags = arr => el('div', { class: 'tags' + (red ? ' red' : '') },
+    arr.map(r => el('span', {}, r.name, extra && extra(r) ? el('small', {}, extra(r)) : null)));
+  if (stores.length < 2) return tags(list);
+  return stores.flatMap(st => [el('div', { class: 'st' }, st || '店舗未設定'), tags(list.filter(r => r.store === st))]);
+}
+
+/** ふつうの連絡で、誰が読んだか・誰がまだか（名前で見る） */
 function readList(list) {
   const who = s => list.filter(r => r.state === s);
-  const names = arr => arr.map(r => r.name).join('、');
   const ok = who('理解'), q = who('質問'), ans = who('回答済'), no = who('未');
+  const total = list.length || 1;
+  const pct = k => Math.round(k / total * 100) + '%';
   return el('div', { class: 'reads' },
-    el('div', { class: 'sum' },
-      el('span', { class: 'badge green' }, '理解 ' + ok.length),
-      q.length > 0 && el('span', { class: 'badge yellow' }, '質問 ' + q.length),
-      ans.length > 0 && el('span', { class: 'badge blue' }, '回答済み ' + ans.length),
-      el('span', { class: 'badge ' + (no.length ? 'red' : 'gray') }, no.length ? '未確認 ' + no.length : '全員確認')),
-    no.length > 0 && el('div', { class: 'row' }, el('span', { class: 'n', style: 'color:#b91c1c' }, '未確認'), names(no)),
-    q.length > 0 && el('div', { class: 'row' }, el('span', { class: 'n', style: 'color:#854d0e' }, '質問（未回答）'),
-      q.map(r => el('div', { class: 'qline' }, r.name + '：' + (r.question || '（コメントなし）')))),
-    ans.length > 0 && el('div', { class: 'row' }, el('span', { class: 'n', style: 'color:#1e40af' }, '回答済み（理解待ち）'), names(ans)),
-    ok.length > 0 && el('details', { class: 'row', style: 'border:none;margin:4px 0;background:none' },
-      el('summary', { style: 'padding:0;font-weight:700;color:#166534' }, '理解した人を見る'),
-      el('div', { style: 'padding:4px 0' }, names(ok))));
+    el('div', { class: 'tally' },
+      el('div', { class: 'g' }, '理解した', el('b', {}, ok.length + '名')),
+      el('div', { class: 'y' }, '質問あり', el('b', {}, (q.length + ans.length) + '名')),
+      el('div', { class: 'r' + (no.length ? '' : ' zero') }, no.length ? 'まだ' : '全員確認', el('b', {}, no.length + '名'))),
+    el('div', { class: 'meter', 'aria-hidden': 'true' },
+      el('span', { style: 'width:' + pct(ok.length) + ';background:#1d7a46' }),
+      el('span', { style: 'width:' + pct(q.length + ans.length) + ';background:#d99a1e' })),
+    no.length > 0 && el('div', { class: 'namegroup' },
+      el('h3', { style: 'color:#b42318' }, 'まだ見ていない人（' + no.length + '名）'), nameTags(no, true)),
+    q.length > 0 && el('div', { class: 'namegroup' },
+      el('h3', { style: 'color:#8a5a00' }, '質問あり（まだ回答していない）'),
+      q.map(r => el('div', { class: 'qline', style: 'margin:4px 0;padding:6px 10px;background:#fdf6e3;border-radius:8px' },
+        el('b', {}, r.name), '：' + (r.question || '（コメントなし）'))),
+      el('div', { class: 'hint' }, '回答はスプレッドシートの「確認」シートの「回答」列に書きます')),
+    ans.length > 0 && el('div', { class: 'namegroup' },
+      el('h3', { style: 'color:#1e40af' }, '回答済み（理解しました待ち）'), nameTags(ans)),
+    ok.length > 0 && el('details', { class: 'namegroup', style: 'border:none;background:none;margin-bottom:0' },
+      el('summary', { style: 'padding:0;font-weight:700;color:#1d6b3e' }, '理解した人（' + ok.length + '名）を見る'),
+      el('div', { style: 'padding:6px 0 0' }, nameTags(ok, false, r => r.at || ''))));
 }
 
 function renderManage() {
   if (!isAdmin) {
-    show(el('div', { class: 'msg' }, '編集・削除できるのは管理者だけです。'),
+    show(el('div', { class: 'msg' }, '連絡を出せる人だけが見られます。'),
       el('button', { class: 'btn sub', style: 'width:100%', onclick: () => go('notice') }, 'もどる'));
     return;
   }
   if (!pin) { renderPinForm(); return; }
-  const list = allNotices || [];
+  const all = allNotices || [];
+  const hasMine = all.some(n => n.mine);
+  const list = manageMine && hasMine ? all.filter(n => n.mine) : all;
   show(
     error && el('div', { class: 'msg' }, error),
     notice && el('div', { class: 'ok-msg' }, notice),
-    el('button', { class: 'btn sub', style: 'width:100%;margin-bottom:12px', onclick: () => go('notice') }, '← 連絡にもどる'),
-    el('div', { class: 'note' }, '掲載中の連絡（全店舗分）です。新しい順に並んでいます。誰が確認したか・シフト募集の返答も見られます'),
+    el('button', { class: 'newbtn', onclick: () => { compose = emptyCompose(); go('compose'); } }, '＋ 連絡を出す'),
+    hasMine && el('div', { class: 'filters' },
+      el('button', { class: manageMine ? 'on' : '', onclick: () => { manageMine = true; render(); } }, '自分が出した連絡'),
+      el('button', { class: manageMine ? '' : 'on', onclick: () => { manageMine = false; render(); } }, '担当店舗の連絡すべて')),
+    el('div', { class: 'note' }, '新しい順です。連絡ごとに、だれが読んだか・まだの人が名前で分かります'),
     list.length ? list.map(n => el('div', { class: 'card' + (n.important ? ' important' : '') },
-      el('div', { class: 'meta' },
+      cardHead(n),
+      el('div', { class: 'badges' },
         n.important && el('span', { class: 'badge red' }, '重要'),
         n.reply === SHIFT && el('span', { class: 'badge shift' }, 'シフト募集'),
         n.category && el('span', { class: 'badge cat' }, n.category),
-        el('span', { class: 'badge gray' }, n.store),
-        el('span', {}, n.date + ' 掲載'),
-        n.due && el('span', {}, '期限 ' + n.due)),
+        n.due && el('span', { class: 'badge gray' }, '期限 ' + n.due)),
       el('h2', {}, n.title),
       el('div', { class: 'snippet' }, n.body),
       n.replies && replyList(n.replies),
       n.reads && readList(n.reads),
-      el('div', { class: 'actions' },
+      n.canEdit !== false && el('div', { class: 'actions' },
         el('button', { class: 'btn sub', disabled: busy, onclick: () => {
-          compose = { id: n.id, title: n.title, body: n.body, store: n.store, important: n.important, due: n.dueRaw || '', category: n.category, reply: n.reply || '' };
+          compose = { id: n.id, title: n.title, body: n.body, store: n.store, important: n.important, due: n.dueRaw || '',
+            category: n.category, reply: n.reply || '', audience: n.audience || '全員' };
           go('compose');
         } }, '編集'),
         el('button', { class: 'btn del', disabled: busy, onclick: () => removeNotice(n) }, '削除'))))
-      : el('div', { class: 'empty' }, '掲載中の連絡はありません'));
+      : el('div', { class: 'empty' }, manageMine && hasMine ? 'まだ出した連絡はありません' : '掲載中の連絡はありません'));
 }
 
 /* ---- 申し送り ---- */
 async function sendHandover() {
   if (busy || !draft.trim()) return;
   busy = true; render();
-  try { handovers = await call('postHandover', me, draft); draft = ''; error = ''; saveCache(); }
+  try { handovers = await call('postHandover', me, draft, viewStore); draft = ''; error = ''; saveCache(); }
   catch (e) { error = '書き込めませんでした。もう一度押してください。'; }
   busy = false; render();
 }
