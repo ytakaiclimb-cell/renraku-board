@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>連絡ボード</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="連絡ボード">
+<meta name="theme-color" content="#1f3a5f">
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
@@ -227,6 +232,19 @@
   .reads .row { margin: 4px 0; }
   .reads .n { font-weight: 700; margin-right: 6px; }
   .reads .qline { margin-left: 12px; color: #4b5563; }
+  /* スマホ通知 */
+  .pushbar { background: #eef3fa; border: 1px solid #c9d7ea; border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+  .pushbar-t { font-weight: 700; color: #1f3a5f; margin-bottom: 8px; }
+  .pushbar-b { display: flex; gap: 8px; }
+  .pushbar-b .btn { flex: 1; }
+  .pushfoot { text-align: center; font-size: 12px; color: #6f6a61; margin: 14px 0 4px; }
+  .pushfoot a { color: #1f3a5f; }
+  .pushtitle { font-size: 18px; margin: 4px 0 12px; }
+  .pushnote { font-size: 13px; color: #6f6a61; margin-top: 6px; }
+  .pushsteps { list-style: none; padding: 0; margin: 10px 0 0; }
+  .pushsteps li { display: flex; gap: 10px; align-items: center; padding: 6px 0; }
+  .pushsteps .num { flex: 0 0 24px; height: 24px; border-radius: 12px; background: #1f3a5f; color: #fff;
+                    font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
 </style>
 </head>
 <body>
@@ -383,6 +401,9 @@ if (!inGas && !useApi) {
       { name: '伊藤', store: 'A店', state: '理解', at: '12/8 10:15', question: '', answer: '' },
       { name: '小林', store: 'B店', state: '未', question: '', answer: '' }] }));
   run.getAllNotices = () => later(all());
+  run.remindNotice = () => later({ people: 1, reached: 1 });
+  run.registerPush = () => later(true);
+  run.unregisterPush = () => later(true);
   run.editNotice = (n, p, id, x) => { Object.assign(data.find(d => d.id === id), x, { id }); later(all()); };
   run.deleteNotice = (n, p, id) => { data.splice(data.findIndex(d => d.id === id), 1); later(all()); };
   // 見本：回答が付いた質問
@@ -1180,6 +1201,22 @@ function readList(list) {
       el('div', { style: 'padding:6px 0 0' }, nameTags(ok, false, r => r.at || ''))));
 }
 
+/** 「まだの人にもう一度通知」ボタン（通知の仕組みが使えるときだけ） */
+function remindButton(n) {
+  if (!window.pushReady) return null;
+  const yet = n.reads ? n.reads.filter(r => r.state === '未').length : (n.replies || []).filter(r => !r.status).length;
+  if (!yet) return null;
+  return el('button', { class: 'btn q', style: 'width:100%;margin-top:10px', disabled: busy, onclick: async () => {
+    if (busy || !confirm('まだの ' + yet + '名 のスマホに、もう一度知らせますか？')) return;
+    busy = true; render();
+    try {
+      const r = await call('remindNotice', me, pin, n.id);
+      notice = r.people + '名のうち、通知をオンにしている ' + r.reached + '名 に知らせました。'; error = '';
+    } catch (e) { error = handleAdminError(e); notice = ''; }
+    busy = false; render(); window.scrollTo(0, 0);
+  } }, 'まだの' + yet + '名にもう一度通知する');
+}
+
 function renderManage() {
   if (!isAdmin) {
     show(el('div', { class: 'msg' }, '連絡を出せる人だけが見られます。'),
@@ -1209,6 +1246,7 @@ function renderManage() {
       el('div', { class: 'snippet' }, n.body),
       n.replies && replyList(n.replies),
       n.reads && readList(n.reads),
+      remindButton(n),
       n.canEdit !== false && el('div', { class: 'actions' },
         el('button', { class: 'btn sub', disabled: busy, onclick: () => {
           compose = { id: n.id, title: n.title, body: n.body, store: n.store, important: n.important, due: n.dueRaw || '',
@@ -1304,5 +1342,7 @@ function renderManuals() {
 if (me) { loadCache(); go('notice'); } else showLogin();
 </script>
 <script src="tasks.js"></script>
+<script src="push-config.js"></script>
+<script src="push.js"></script>
 </body>
 </html>
