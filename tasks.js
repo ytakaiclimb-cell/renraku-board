@@ -1,0 +1,342 @@
+/*
+ * 連絡ボード タスク機能（画面側）
+ *
+ * index.html の最後の </script> のすぐ下に、次の1行を足すだけで動く：
+ *   <script src="tasks.js"></script>
+ * サーバー側は「タスク.gs」（taskApi）を使う。
+ *
+ * 今の index.html の中身（名前・合言葉・画面の切り替え）をそのまま使い、
+ * 下のメニューに「タスク」を足す。
+ */
+(function () {
+  const TASK_STATE_CLASS = { '未着手': 'gray', '対応中': 'yellow', '完了': 'green' };
+  const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
+  let tData = null;            // サーバーから読んだタスク
+  let tTab = '';               // mine / sent
+  let tLoaded = 0;             // 最後に読んだ時刻
+  let tLoading = null;
+  let tFor = '';               // 誰のタスクを読んだか（名前を変えたら読み直す）
+  let tCompose = null;         // 振るフォームの中身（開いていないときは null）
+  let tDoneOpen = '';          // 完了報告の入力欄を開いているタスクID
+  let tReport = '';
+  let tPinMode = false;        // 合言葉の入力画面を出しているか
+  const sample = !inGas && !useApi;
+
+  /* ---- 見本モード（パソコンでファイルを直接開いたとき） ---- */
+  const mock = sample && (() => {
+    const people = [
+      { name: '山田', store: 'A店', role: 'SV', admin: true },
+      { name: '佐藤', store: 'B店', role: '店長', admin: true },
+      { name: '鈴木', store: 'A店', role: 'スタッフ', admin: false },
+    ];
+    const lv = { '本部': 4, 'SV': 3, '店長': 2, 'スタッフ': 1 };
+    const rows = [
+      { id: '1', group: '1', parent: '', from: '本部 田中', to: '山田', title: '年末の棚卸し準備', body: '各店の棚卸し日を決めて報告してください。', due: '2026-12-20', state: '対応中', report: '', created: '2026-12-08 10:00', updated: '12/8 10:00', canceled: false },
+    ];
+    let seq = 2;
+    const can = (a, b) => a.name !== b.name && a.admin && lv[a.role] > lv[b.role] && (lv[a.role] > 2 || a.store === b.store);
+    const prog = id => { const c = rows.filter(t => t.parent === id && !t.canceled); return c.length ? { done: c.filter(t => t.state === '完了').length, total: c.length } : null; };
+    const list = me => {
+      const m = people.find(p => p.name === me);
+      const live = rows.filter(t => !t.canceled);
+      const groups = {};
+      live.filter(t => t.from === me).forEach(t => (groups[t.group] = groups[t.group] || []).push(t));
+      return {
+        me: { name: m.name, store: m.store, role: m.role }, canAssign: m.admin && lv[m.role] > 1, needPin: false, pinError: '',
+        people: people.filter(p => can(m, p)),
+        mine: live.filter(t => t.to === me).map(t => Object.assign({}, t, { sub: prog(t.id), subs: live.filter(c => c.parent === t.id) })),
+        sent: Object.values(groups).map(g => ({ group: g[0].group, title: g[0].title, body: g[0].body, due: g[0].due, created: g[0].created,
+          parent: g[0].parent, done: g.filter(t => t.state === '完了').length, total: g.length,
+          members: g.map(t => Object.assign({}, t, { sub: prog(t.id) })) })),
+      };
+    };
+    return (me, p, action, d) => {
+      if (action === 'assign') {
+        const g = String(seq);
+        d.to.forEach(n => rows.push({ id: String(seq++), group: g, parent: d.parent || '', from: me, to: n, title: d.title, body: d.body,
+          due: d.due, state: '未着手', report: '', created: '2026-12-10 12:00', updated: '今', canceled: false }));
+      } else if (action === 'status') {
+        const t = rows.find(x => x.id === d.id); t.state = d.status; t.updated = '今';
+        if (d.status === '完了' || d.report) t.report = d.report || '';
+      } else if (action === 'cancel') {
+        rows.filter(t => t.group === d.group).forEach(t => { t.canceled = true; });
+      }
+      return new Promise(r => setTimeout(() => r(JSON.parse(JSON.stringify(list(me)))), 150));
+    };
+  })();
+
+  function api(action, data) {
+    const p = isAdmin ? pin : '';
+    return mock ? mock(me, p, action, data || {}) : call('taskApi', me, p, action, data || {});
+  }
+
+  /* ---- 読む ---- */
+  function loadTasks(force) {
+    if (!me) return Promise.resolve();
+    if (tLoading) return tLoading;
+    if (tFor !== me) { tData = null; tCompose = null; tTab = ''; }
+    if (!force && tData && Date.now() - tLoaded < 60000) return Promise.resolve();
+    const who = me;
+    tLoading = api('list')
+      .then(d => { if (who === me) { tFor = who; setData(d); } })
+      .catch(e => {
+        // タスク.gs をまだ貼っていないときは、タスクのメニューを出さないだけにする
+        if (view === 'tasks') { error = handleAdminError(e); renderTasks(); }
+      })
+      .finally(() => { tLoading = null; });
+    return tLoading;
+  }
+
+  function setData(d) {
+    tData = d; tLoaded = Date.now();
+    if (d && d.pinError && isAdmin) { pin = ''; localStorage.removeItem(PIN_KEY); }
+    renderNav();
+    if (view === 'tasks' && !busy) renderTasks();
+  }
+
+  const openCount = () => tData ? tData.mine.filter(t => t.state !== '完了').length : 0;
+  const showTab = () => tData && tFor === me && (tData.mine.length || tData.canAssign);
+
+  /* ---- 今の画面の仕組みに「タスク」を足す ---- */
+  const origRenderNav = renderNav, origRender = render, origGo = go, origRefresh = refresh, origLogout = logout;
+
+  renderNav = function () {
+    origRenderNav();
+    if (!showTab()) return;
+    const n = openCount();
+    nav.append(el('button', { class: view === 'tasks' ? 'on' : '', onclick: () => go('tasks') },
+      'タスク', n ? el('span', { class: 'count' }, n) : null));
+  };
+
+  render = function () {
+    if (view === 'tasks') { renderNav(); renderTasks(); return; }
+    origRender();
+  };
+
+  go = async function (next, keepNotice) {
+    if (next !== 'tasks') { tPinMode = false; return origGo(next, keepNotice); }
+    view = 'tasks'; error = ''; tPinMode = false;
+    if (!keepNotice) notice = '';
+    renderWho(); renderNav();
+    window.scrollTo(0, 0);
+    if (tData) renderTasks(); else loading();
+    await loadTasks(true);
+  };
+
+  refresh = function () {
+    loadTasks(false);
+    return origRefresh();
+  };
+
+  logout = function () {
+    tData = null; tCompose = null; tTab = '';
+    return origLogout();
+  };
+
+  /* ---- 部品 ---- */
+  function dueText(due) {
+    if (!due) return '';
+    const d = new Date(due + 'T00:00:00');
+    if (isNaN(d)) return due;
+    return (d.getMonth() + 1) + '/' + d.getDate() + '(' + WEEK[d.getDay()] + ')';
+  }
+  function overdue(t) {
+    if (!t.due || t.state === '完了') return false;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    return new Date(t.due + 'T00:00:00') < today;
+  }
+  function stateBadge(s) { return el('span', { class: 'badge ' + (TASK_STATE_CLASS[s] || 'gray') }, s); }
+  function bar(done, total) {
+    const pct = total ? Math.round(done / total * 100) : 0;
+    return el('div', { style: 'height:8px;border-radius:4px;background:#e5e7eb;margin:6px 0;overflow:hidden' },
+      el('div', { style: 'height:100%;width:' + pct + '%;background:#16a34a' }));
+  }
+
+  async function act(action, data, okMsg) {
+    if (busy) return;
+    busy = true; renderTasks();
+    try {
+      const d = await api(action, data);
+      error = ''; notice = okMsg || '';
+      tDoneOpen = ''; tReport = '';
+      busy = false;
+      setData(d);
+      return true;
+    } catch (e) {
+      error = handleAdminError(e);
+      if (String(e && e.message || e).includes('合言葉')) { tPinMode = false; tCompose = null; if (tData) tData.needPin = true; }
+    }
+    busy = false; renderTasks();
+    return false;
+  }
+
+  /* ---- 画面 ---- */
+  function renderTasks() {
+    if (tPinMode) { renderPinForm(); return; }
+    if (!tData) {
+      show(error && el('div', { class: 'msg' }, error), el('div', { class: 'loading' }, '読み込み中…'));
+      return;
+    }
+    if (tCompose) { renderTaskCompose(); return; }
+    if (!tTab) tTab = tData.mine.length || !tData.canAssign ? 'mine' : 'sent';
+    if (!tData.canAssign) tTab = 'mine';
+
+    const tabs = tData.canAssign && el('div', { class: 'tabs' },
+      el('button', { class: tTab === 'mine' ? 'on' : '', onclick: () => { tTab = 'mine'; renderTasks(); } },
+        '自分のタスク', openCount() ? el('span', { class: 'count' }, openCount()) : null),
+      el('button', { class: tTab === 'sent' ? 'on' : '', onclick: () => { tTab = 'sent'; renderTasks(); } }, '振ったタスク'));
+
+    show(
+      error && el('div', { class: 'msg' }, error),
+      notice && el('div', { class: 'ok-msg' }, notice),
+      tabs,
+      tTab === 'sent' ? sentList() : mineList());
+  }
+
+  function mineList() {
+    const list = tData.mine;
+    const role = tData.me.role;
+    return [
+      el('div', { class: 'note' }, 'あなたに振られたタスクです（' + tData.me.name + ' さん・' + role + '）。終わったら「完了にする」を押してください'),
+      ...(list.length ? list.map(mineCard) : [el('div', { class: 'empty' }, 'いま振られているタスクはありません')]),
+    ];
+  }
+
+  function mineCard(t) {
+    const c = el('div', { class: 'card' + (overdue(t) ? ' important' : '') },
+      el('div', { class: 'meta' },
+        stateBadge(t.state),
+        overdue(t) && el('span', { class: 'badge red' }, '期限切れ'),
+        el('span', {}, t.from + ' さんから'),
+        t.due && el('span', {}, '期限 ' + dueText(t.due))),
+      el('h2', {}, t.title),
+      t.body && textBody(t.body));
+
+    if (t.sub) {
+      c.append(el('div', { class: 'reads' },
+        el('div', { style: 'font-weight:700' }, '部下に振った分：' + t.sub.done + ' / ' + t.sub.total + ' 完了'),
+        bar(t.sub.done, t.sub.total),
+        (t.subs || []).map(s => el('div', { class: 'row' }, el('span', { class: 'n' }, s.to), stateBadge(s.state),
+          s.report && el('div', { class: 'qline' }, '報告：' + s.report)))));
+    }
+    if (t.state === '完了' && t.report) c.append(el('div', { class: 'myreply' }, el('b', {}, '報告：'), t.report));
+
+    if (tDoneOpen === t.id) {
+      const ta = el('textarea', { placeholder: '報告（なくてもOK）\n（例）12/18に実施済み。数量は共有フォルダに入れました', maxlength: '1000',
+        oninput: e => { tReport = e.target.value; } });
+      ta.value = tReport;
+      c.append(ta, el('div', { class: 'actions' },
+        el('button', { class: 'btn sub', disabled: busy, onclick: () => { tDoneOpen = ''; tReport = ''; renderTasks(); } }, 'やめる'),
+        el('button', { class: 'btn ok', disabled: busy, onclick: () => act('status', { id: t.id, status: '完了', report: tReport }, '完了にしました。') },
+          busy ? '送信中…' : '完了を報告')));
+      setTimeout(() => ta.focus(), 0);
+      return c;
+    }
+
+    const btns = [];
+    if (t.state === '未着手') btns.push(el('button', { class: 'btn sub', disabled: busy, onclick: () => act('status', { id: t.id, status: '対応中' }) }, '対応中にする'));
+    if (t.state !== '完了') btns.push(el('button', { class: 'btn ok', disabled: busy, onclick: () => { tDoneOpen = t.id; tReport = ''; renderTasks(); } }, '完了にする'));
+    else btns.push(el('button', { class: 'btn no', disabled: busy, onclick: () => act('status', { id: t.id, status: '対応中' }, '未完了に戻しました。') }, '未完了に戻す'));
+    c.append(el('div', { class: 'actions' }, btns));
+    if (tData.canAssign && tData.people.length && t.state !== '完了') {
+      c.append(el('button', { class: 'linkbtn', style: 'margin-top:10px', onclick: () => openCompose(t) }, '→ このタスクを部下に振る'));
+    }
+    return c;
+  }
+
+  function sentList() {
+    if (tData.needPin) {
+      return [
+        tData.pinError && el('div', { class: 'msg' }, tData.pinError),
+        el('div', { class: 'card' },
+          el('div', {}, '振ったタスクを見る・新しく振るには、管理者の合言葉が必要です。'),
+          el('div', { class: 'actions' },
+            el('button', { class: 'btn main', onclick: () => { error = ''; tPinMode = true; renderTasks(); } }, '合言葉を入れる'))),
+      ];
+    }
+    const groups = tData.sent || [];
+    return [
+      el('button', { class: 'newbtn', onclick: () => openCompose(null) }, '＋ タスクを振る'),
+      el('div', { class: 'note' }, 'あなたが振ったタスクです。振った人と振られた人にだけ表示されます'),
+      ...(groups.length ? groups.map(groupCard) : [el('div', { class: 'empty' }, 'まだ振ったタスクはありません')]),
+    ];
+  }
+
+  function groupCard(g) {
+    const late = g.due && g.done < g.total && overdue({ due: g.due, state: '' });
+    return el('div', { class: 'card' + (late ? ' important' : '') },
+      el('div', { class: 'meta' },
+        el('span', { class: 'badge ' + (g.done === g.total ? 'green' : 'blue') }, g.done + ' / ' + g.total + ' 完了'),
+        late && el('span', { class: 'badge red' }, '期限切れ'),
+        g.due && el('span', {}, '期限 ' + dueText(g.due)),
+        el('span', {}, (g.created || '').slice(5, 10).replace('-', '/') + ' に振った')),
+      el('h2', {}, g.title),
+      g.body && el('div', { class: 'snippet' }, g.body),
+      bar(g.done, g.total),
+      el('div', { class: 'reads' }, g.members.map(m => el('div', { class: 'row' },
+        el('span', { class: 'n' }, m.to), stateBadge(m.state),
+        el('span', { style: 'color:#6b7280;font-size:12px;margin-left:6px' }, m.updated || ''),
+        m.sub && el('div', { class: 'qline' }, '部下に振った分：' + m.sub.done + ' / ' + m.sub.total + ' 完了'),
+        m.report && el('div', { class: 'qitem done' }, '報告：' + m.report)))),
+      el('div', { class: 'actions' },
+        el('button', { class: 'btn del', disabled: busy, onclick: () => {
+          if (confirm('「' + g.title + '」を取り消しますか？\n振った相手の画面からも消えます。')) act('cancel', { group: g.group }, '取り消しました。');
+        } }, '取り消す')));
+  }
+
+  /* ---- 振るフォーム ---- */
+  function openCompose(parent) {
+    tCompose = { title: parent ? parent.title : '', body: parent ? parent.body : '', due: parent ? parent.due : '', to: [],
+      parent: parent ? parent.id : '', parentTitle: parent ? parent.title : '' };
+    if (tData.needPin) { tCompose = null; tTab = 'sent'; }
+    error = ''; notice = '';
+    renderTasks(); window.scrollTo(0, 0);
+  }
+
+  function renderTaskCompose() {
+    const f = tCompose;
+    const people = tData.people || [];
+    const stores = [...new Set(people.map(p => p.store))];
+    const title = el('input', { type: 'text', maxlength: '100', placeholder: '（例）年末の棚卸し日を決めて報告', oninput: e => { f.title = e.target.value; } });
+    title.value = f.title;
+    const body = el('textarea', { maxlength: '2000', placeholder: 'やってほしいこと・やり方・報告してほしいこと', oninput: e => { f.body = e.target.value; } });
+    body.value = f.body;
+    const due = el('input', { type: 'date', oninput: e => { f.due = e.target.value; } });
+    due.value = f.due || '';
+    const box = (p) => {
+      const cb = el('input', { type: 'checkbox', onchange: e => {
+        f.to = e.target.checked ? [...f.to, p.name] : f.to.filter(n => n !== p.name);
+      } });
+      cb.checked = f.to.includes(p.name);
+      return el('label', { class: 'check', style: 'margin-top:8px;font-weight:600' }, cb, p.name,
+        el('span', { class: 'badge gray' }, p.role));
+    };
+    const submit = async () => {
+      if (!f.title.trim()) { error = 'タイトルを入力してください'; renderTasks(); return; }
+      if (!f.to.length) { error = '振る相手を選んでください'; renderTasks(); return; }
+      const ok = await act('assign', { title: f.title, body: f.body, due: f.due, to: f.to, parent: f.parent },
+        f.to.join('、') + ' さんにタスクを振りました。');
+      if (ok) { tCompose = null; tTab = 'sent'; renderTasks(); }
+    };
+    show(
+      error && el('div', { class: 'msg' }, error),
+      el('div', { class: 'card form' },
+        el('h2', { class: 'form-title' }, f.parent ? '部下に振る' : 'タスクを振る'),
+        f.parent && el('div', { class: 'note' }, '元のタスク：' + f.parentTitle + '（振った人には、あなたの部下の進み具合も表示されます）'),
+        el('label', {}, 'タイトル'), title,
+        el('label', {}, '内容'), body,
+        el('label', {}, '期限（なくてもOK）'), due,
+        el('label', {}, '振る相手'),
+        people.length ? stores.map(st => el('div', {},
+          el('div', { class: 'cat', style: 'margin:10px 0 0' }, st || '店舗未設定'),
+          people.filter(p => p.store === st).map(box)))
+          : el('div', { class: 'hint' }, '振れる相手がいません（従業員シートの「役割」を確認してください）'),
+        el('div', { class: 'hint' }, '選んだ人と、あなたにだけ表示されます'),
+        el('div', { class: 'actions' },
+          el('button', { class: 'btn sub', disabled: busy, onclick: () => { tCompose = null; error = ''; renderTasks(); } }, 'もどる'),
+          el('button', { class: 'btn main', disabled: busy, onclick: submit }, busy ? '送信中…' : '振る'))));
+  }
+
+  /* ---- はじめに1回読む（バッジを出すため） ---- */
+  if (me) loadTasks(true);
+})();
