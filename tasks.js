@@ -20,6 +20,10 @@
   let tDoneOpen = '';          // 完了報告の入力欄を開いているタスクID
   let tReport = '';
   let tPinMode = false;        // 合言葉の入力画面を出しているか
+  let tTodos = null;           // 自分のToDo [{ id, text, due, done, doneAt }]
+  let tTodoText = '', tTodoDue = '';   // ToDoを足す欄
+  let tTodoEdit = '';          // 書き換え中のToDoのID
+  let tTodoShowDone = false;   // 終わったToDoを出すか
   const sample = !inGas && !useApi;
 
   /* ---- 見本モード（パソコンでファイルを直接開いたとき） ---- */
@@ -66,6 +70,23 @@
     };
   })();
 
+  /* 見本モードのToDo */
+  const todoMock = sample && (() => {
+    let list = [{ id: 't1', text: '発注書をFAXする', due: '2026-12-12', done: false, doneAt: '' },
+      { id: 't2', text: 'POPを貼りかえる', due: '', done: true, doneAt: '12/9' }];
+    let seq = 3;
+    return (action, d) => {
+      if (action === 'add') list.push({ id: 't' + seq++, text: d.text, due: d.due || '', done: false, doneAt: '' });
+      if (action === 'done') list.forEach(t => { if (t.id === d.id) { t.done = !!d.done; t.doneAt = d.done ? '今日' : ''; } });
+      if (action === 'edit') list.forEach(t => { if (t.id === d.id) { t.text = d.text; t.due = d.due || ''; } });
+      if (action === 'del') list = list.filter(t => t.id !== d.id);
+      return new Promise(r => setTimeout(() => r(JSON.parse(JSON.stringify(list))), 120));
+    };
+  })();
+  function todoApi(action, data) {
+    return todoMock ? todoMock(action, data || {}) : call('todo', me, action, data || {});
+  }
+
   function api(action, data) {
     const p = isAdmin ? pin : '';
     return mock ? mock(me, p, action, data || {}) : call('taskApi', me, p, action, data || {});
@@ -75,15 +96,16 @@
   function loadTasks(force) {
     if (!me) return Promise.resolve();
     if (tLoading) return tLoading;
-    if (tFor !== me) { tData = null; tCompose = null; tTab = ''; }
-    if (!force && tData && Date.now() - tLoaded < 60000) return Promise.resolve();
+    if (tFor !== me) { tData = null; tTodos = null; tCompose = null; tTab = ''; }
+    if (!force && (tData || tTodos) && Date.now() - tLoaded < 60000) return Promise.resolve();
     const who = me;
-    tLoading = api('list')
-      .then(d => { if (who === me) { tFor = who; setData(d); } })
-      .catch(e => {
-        // タスク.gs をまだ貼っていないときは、タスクのメニューを出さないだけにする
-        if (view === 'tasks') { error = handleAdminError(e); renderTasks(); }
-      })
+    // ToDo（コード.gs）と振られたタスク（タスク.gs）を一緒に読む。片方が失敗しても、もう片方は出す
+    const todo = todoApi('list').then(l => { if (who === me) tTodos = l; }, () => {});
+    const task = api('list')
+      .then(d => { if (who === me) { tFor = who; tData = d; if (d && d.pinError && isAdmin) { pin = ''; localStorage.removeItem(PIN_KEY); } } })
+      .catch(e => { if (view === 'tasks' && !tTodos) error = handleAdminError(e); });
+    tLoading = Promise.all([todo, task])
+      .then(() => { if (who === me) { tFor = who; tLoaded = Date.now(); renderNav(); if (view === 'tasks' && !busy) renderTasks(); } })
       .finally(() => { tLoading = null; });
     return tLoading;
   }
@@ -96,7 +118,9 @@
   }
 
   const openCount = () => tData ? tData.mine.filter(t => t.state !== '完了').length : 0;
-  const showTab = () => tData && tFor === me && (tData.mine.length || tData.canAssign);
+  const openTodos = () => tTodos ? tTodos.filter(t => !t.done).length : 0;
+  // ToDoはだれでも使えるので、読めたらいつも出す
+  const showTab = () => tFor === me && (tData || tTodos);
 
   /* ---- 今の画面の仕組みに「タスク」を足す ---- */
   const origRenderNav = renderNav, origRender = render, origGo = go, origRefresh = refresh, origLogout = logout;
@@ -104,7 +128,7 @@
   renderNav = function () {
     origRenderNav();
     if (!showTab()) return;
-    const n = openCount();
+    const n = openCount() + openTodos();
     nav.append(el('button', { class: view === 'tasks' ? 'on' : '', onclick: () => go('tasks') },
       'タスク', n ? el('span', { class: 'count' }, n) : null));
   };
@@ -130,7 +154,7 @@
   };
 
   logout = function () {
-    tData = null; tCompose = null; tTab = '';
+    tData = null; tTodos = null; tCompose = null; tTab = '';
     return origLogout();
   };
 
@@ -174,24 +198,29 @@
   /* ---- 画面 ---- */
   function renderTasks() {
     if (tPinMode) { renderPinForm(); return; }
-    if (!tData) {
+    if (!tData && !tTodos) {
       show(error && el('div', { class: 'msg' }, error), el('div', { class: 'loading' }, '読み込み中…'));
       return;
     }
-    if (tCompose) { renderTaskCompose(); return; }
-    if (!tTab) tTab = tData.mine.length || !tData.canAssign ? 'mine' : 'sent';
-    if (!tData.canAssign) tTab = 'mine';
+    if (tCompose && tData) { renderTaskCompose(); return; }
+    const canAssign = !!(tData && tData.canAssign);
+    if (!tTab) tTab = tData && tData.mine.length ? 'mine' : 'todo';
+    if (tTab === 'sent' && !canAssign) tTab = 'mine';
+    if (tTab === 'mine' && !tData) tTab = 'todo';
+    if (tTab === 'todo' && !tTodos) tTab = 'mine';
 
-    const tabs = tData.canAssign && el('div', { class: 'tabs' },
-      el('button', { class: tTab === 'mine' ? 'on' : '', onclick: () => { tTab = 'mine'; renderTasks(); } },
-        '自分のタスク', openCount() ? el('span', { class: 'count' }, openCount()) : null),
-      el('button', { class: tTab === 'sent' ? 'on' : '', onclick: () => { tTab = 'sent'; renderTasks(); } }, '振ったタスク'));
+    const tab = (key, label, n) => el('button', { class: tTab === key ? 'on' : '', onclick: () => { tTab = key; tTodoEdit = ''; renderTasks(); } },
+      label, n ? el('span', { class: 'count' }, n) : null);
+    const tabs = el('div', { class: 'tabs' },
+      tData && tab('mine', '振られたタスク', openCount()),
+      tTodos && tab('todo', 'ToDo', openTodos()),
+      canAssign && tab('sent', '振ったタスク'));
 
     show(
       error && el('div', { class: 'msg' }, error),
       notice && el('div', { class: 'ok-msg' }, notice),
       tabs,
-      tTab === 'sent' ? sentList() : mineList());
+      tTab === 'sent' ? sentList() : tTab === 'todo' ? todoList() : mineList());
   }
 
   function mineList() {
@@ -283,6 +312,82 @@
         el('button', { class: 'btn del', disabled: busy, onclick: () => {
           if (confirm('「' + g.title + '」を取り消しますか？\n振った相手の画面からも消えます。')) act('cancel', { group: g.group }, '取り消しました。');
         } }, '取り消す')));
+  }
+
+  /* ---- 自分のToDo ---- */
+  async function todoAct(action, data, okMsg) {
+    if (busy) return false;
+    busy = true; renderTasks();
+    try {
+      tTodos = await todoApi(action, data);
+      error = ''; notice = okMsg || '';
+      busy = false; renderNav(); renderTasks();
+      return true;
+    } catch (e) { error = handleAdminError(e); }
+    busy = false; renderTasks();
+    return false;
+  }
+
+  function todoList() {
+    const text = el('input', { type: 'text', maxlength: '300', placeholder: '（例）発注書をFAXする', oninput: e => { tTodoText = e.target.value; },
+      onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) add(); } });
+    text.value = tTodoText;
+    const due = el('input', { type: 'date', oninput: e => { tTodoDue = e.target.value; } });
+    due.value = tTodoDue;
+    async function add() {
+      if (!tTodoText.trim()) { error = 'やることを入力してください'; renderTasks(); return; }
+      if (await todoAct('add', { text: tTodoText, due: tTodoDue })) { tTodoText = ''; tTodoDue = ''; renderTasks(); }
+    }
+    const byDue = (a, b) => (a.due || '9999') < (b.due || '9999') ? -1 : (a.due || '9999') > (b.due || '9999') ? 1 : 0;
+    const open = tTodos.filter(t => !t.done).sort(byDue);
+    const done = tTodos.filter(t => t.done);
+    return [
+      el('div', { class: 'card form' },
+        el('label', { style: 'margin-top:0' }, 'やることを足す'), text,
+        el('label', {}, '期限（なくてもOK）'), due,
+        el('div', { class: 'actions' }, el('button', { class: 'btn main', disabled: busy, onclick: add }, busy ? '保存中…' : '足す'))),
+      el('div', { class: 'note' }, '自分だけのメモです。ほかの人には見えません'),
+      ...(open.length ? open.map(todoCard) : [el('div', { class: 'empty' }, done.length ? 'ぜんぶ終わりました' : 'まだToDoはありません')]),
+      done.length && el('button', { class: 'linkbtn', style: 'margin:6px 0 10px', onclick: () => { tTodoShowDone = !tTodoShowDone; renderTasks(); } },
+        tTodoShowDone ? '終わったものを隠す' : '終わったもの（' + done.length + '件）を見る'),
+      ...(tTodoShowDone ? done.map(todoCard) : []),
+    ];
+  }
+
+  function todoCard(t) {
+    const late = overdue({ due: t.due, state: t.done ? '完了' : '' });
+    if (tTodoEdit === t.id) {
+      const f = { text: t.text, due: t.due };
+      const text = el('input', { type: 'text', maxlength: '300', oninput: e => { f.text = e.target.value; } });
+      text.value = f.text;
+      const due = el('input', { type: 'date', oninput: e => { f.due = e.target.value; } });
+      due.value = f.due || '';
+      setTimeout(() => text.focus(), 0);
+      return el('div', { class: 'card form' },
+        el('label', { style: 'margin-top:0' }, 'やること'), text,
+        el('label', {}, '期限（なくてもOK）'), due,
+        el('div', { class: 'actions' },
+          el('button', { class: 'btn del', disabled: busy, onclick: () => {
+            if (confirm('「' + t.text + '」を消しますか？')) { tTodoEdit = ''; todoAct('del', { id: t.id }, '消しました。'); }
+          } }, '消す'),
+          el('button', { class: 'btn sub', disabled: busy, onclick: () => { tTodoEdit = ''; renderTasks(); } }, 'もどる'),
+          el('button', { class: 'btn main', disabled: busy, onclick: async () => {
+            if (!f.text.trim()) { error = 'やることを入力してください'; renderTasks(); return; }
+            if (await todoAct('edit', { id: t.id, text: f.text, due: f.due })) { tTodoEdit = ''; renderTasks(); }
+          } }, '保存')));
+    }
+    const cb = el('input', { type: 'checkbox', disabled: busy, style: 'width:24px;height:24px;flex:none;margin:2px 0 0',
+      onchange: e => todoAct('done', { id: t.id, done: e.target.checked }, e.target.checked ? '終わりにしました。' : '未完了に戻しました。') });
+    cb.checked = t.done;
+    return el('div', { class: 'card' + (late ? ' important' : ''), style: 'display:flex;gap:12px;align-items:flex-start;padding:14px 16px' },
+      cb,
+      el('div', { style: 'flex:1;min-width:0;cursor:pointer', onclick: () => { tTodoEdit = t.id; error = ''; renderTasks(); } },
+        el('div', { style: 'font-size:16px;font-weight:600;word-break:break-word' + (t.done ? ';color:#9ca3af;text-decoration:line-through' : '') }, t.text),
+        (t.due || t.doneAt) && el('div', { class: 'meta', style: 'margin:6px 0 0' },
+          late && el('span', { class: 'badge red' }, '期限切れ'),
+          t.due && el('span', {}, '期限 ' + dueText(t.due)),
+          t.done && t.doneAt && el('span', {}, t.doneAt + ' に完了'))),
+      el('button', { class: 'linkbtn', style: 'flex:none', onclick: () => { tTodoEdit = t.id; error = ''; renderTasks(); } }, '編集'));
   }
 
   /* ---- 振るフォーム ---- */
