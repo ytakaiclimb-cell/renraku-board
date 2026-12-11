@@ -505,7 +505,8 @@ if (!inGas && !useApi) {
   const adminView = n => {
     const m = staff.find(s => s.name === n), stores = areaOf(m).concat(m.role === '本部' ? ['本部'] : []);
     const roles = Object.keys(lv).filter(r => m.role === '本部' || lv[r] < lv[m.role]);
-    return { stores, roles, canArea: m.role === '本部', list: staff.filter(s => stores.includes(s.store)).map(s => Object.assign({ active: s.active !== false, hasPin: s.name === '鈴木' || !!s.pin }, s,
+    return { stores, roles, canArea: m.role === '本部', list: staff.filter(s => stores.includes(s.store)).map(s => Object.assign({ active: s.active !== false, hasPin: s.name === '鈴木' || !!s.pin,
+      seen: s.name === '佐藤' ? 0 : Date.now() - (s.name === '鈴木' ? 864e5 : 0), push: s.name === '鈴木' }, s,
       { editable: s.name !== n && (m.role === '本部' || lv[s.role] < lv[m.role]) })) };
   };
   run.getStaffAdmin = n => later(adminView(n));

@@ -66,6 +66,15 @@
     sBusy = false; render();
   }
 
+  /** 最後に使った日（今日・昨日・M/D） */
+  function seenText(t) {
+    if (!t) return '';
+    const d = new Date(t), now = new Date();
+    const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diff = Math.round((day(now) - day(d)) / 864e5);
+    return diff <= 0 ? '今日' : diff === 1 ? '昨日' : (d.getMonth() + 1) + '/' + d.getDate();
+  }
+
   function sel(value, options, onchange) {
     return el('select', { onchange: e => onchange(e.target.value) },
       options.map(o => el('option', { value: o, selected: o === value }, o)));
@@ -114,6 +123,8 @@
             el('span', { class: 'badge gray' }, p.role),
             p.role === 'SV' && p.area.length > 0 && el('span', { class: 'badge gray' }, '担当 ' + p.area.join('・')),
             !p.active && el('span', { class: 'badge red' }, '在籍していない'),
+            p.active && (p.seen ? el('span', { class: 'badge blue' }, '入った・最後 ' + seenText(p.seen)) : el('span', { class: 'badge red' }, 'まだ入っていない')),
+            p.active && p.seen > 0 && (p.push ? el('span', { class: 'badge green' }, '通知オン') : el('span', { class: 'badge gray' }, '通知オフ')),
             p.hasPin ? el('span', { class: 'badge green' }, '暗証番号あり') : el('span', { class: 'badge yellow' }, '暗証番号なし'))),
         el('span', { class: 'meta', style: 'flex:none' }, p.editable ? (open ? '▲' : '変更 ›') : '')),
       open && editBox(p));
@@ -130,6 +141,8 @@
     const inStore = sData.list.filter(p => p.store === sStore);
     const on = inStore.filter(p => p.active), off = inStore.filter(p => !p.active);
     const noPin = on.filter(p => !p.hasPin).length;
+    const entered = on.filter(p => p.seen).length;
+    const notYet = on.filter(p => !p.seen);
     show(
       el('h2', { style: 'margin:4px 0 8px;font-size:20px' }, 'スタッフ管理'),
       error && el('div', { class: 'msg' }, error),
@@ -137,6 +150,11 @@
       sData.stores.length > 1 && el('label', { class: 'storepick' }, el('span', {}, '店舗'),
         sel(sStore, sData.stores, v => { sStore = v; sOpen = ''; sIssued = null; notice = ''; render(); })),
       el('div', { class: 'note' }, sStore + '：在籍 ' + on.length + '名' + (noPin ? '（暗証番号なし ' + noPin + '名）' : '') + '。名前を押すと変更できます。'),
+      on.length > 0 && el('div', { class: 'card', style: 'margin:0 0 10px' },
+        el('div', { style: 'font-weight:700' }, 'ボードに入った人　' + entered + ' / ' + on.length + '名'),
+        el('div', { style: 'height:8px;border-radius:4px;background:#e5e5ea;margin:8px 0 6px;overflow:hidden' },
+          el('div', { style: 'height:100%;background:#34c759;width:' + Math.round(entered / on.length * 100) + '%' })),
+        el('div', { class: 'meta' }, notYet.length ? 'まだの人：' + notYet.map(p => p.name).join('、') : '全員入りました')),
       sOpen === '+' ? editBox(null) : el('button', { class: 'newbtn', onclick: () => openForm(null) }, '＋ 人を追加'),
       on.map(row),
       off.length > 0 && el('button', { class: 'linkbtn', style: 'width:100%;min-height:44px', onclick: () => { sShowOff = !sShowOff; render(); } },
