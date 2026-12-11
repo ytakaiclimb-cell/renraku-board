@@ -42,7 +42,7 @@
       { id: '1', group: '1', parent: '', from: '本部 田中', to: '山田', title: '年末の棚卸し準備', body: '各店の棚卸し日を決めて報告してください。', due: '2026-12-20', state: '対応中', report: '', created: '2026-12-08 10:00', updated: '12/8 10:00', canceled: false },
     ];
     let seq = 2;
-    const can = (a, b) => a.name !== b.name && a.admin && lv[a.role] > lv[b.role] && (lv[a.role] > 2 || a.store === b.store);
+    const can = (a, b) => a.name !== b.name && a.admin && lv[a.role] >= 2 && lv[a.role] > lv[b.role] && (lv[a.role] > 2 || a.store === b.store);
     const prog = id => { const c = rows.filter(t => t.parent === id && !t.canceled); return c.length ? { done: c.filter(t => t.state === '完了').length, total: c.length } : null; };
     const list = me => {
       const m = people.find(p => p.name === me);
@@ -50,7 +50,7 @@
       const groups = {};
       live.filter(t => t.from === me).forEach(t => (groups[t.group] = groups[t.group] || []).push(t));
       return {
-        me: { name: m.name, store: m.store, role: m.role }, canAssign: m.admin && lv[m.role] > 1, needPin: false, pinError: '',
+        me: { name: m.name, store: m.store, role: m.role }, canAssign: m.admin && lv[m.role] >= 2, needPin: false, pinError: '',
         people: people.filter(p => can(m, p)),
         mine: live.filter(t => t.to === me).map(t => Object.assign({}, t, { sub: prog(t.id), subs: live.filter(c => c.parent === t.id) })),
         sent: Object.values(groups).map(g => ({ group: g[0].group, title: g[0].title, body: g[0].body, due: g[0].due, created: g[0].created,
