@@ -237,6 +237,8 @@
   .pushbar-t { font-weight: 700; color: #1f3a5f; margin-bottom: 8px; }
   .pushbar-b { display: flex; gap: 8px; }
   .pushbar-b .btn { flex: 1; }
+  .pastn { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 10px;
+           background: #d1d1d6; color: #3a3a3c; font-size: 12px; line-height: 20px; }
   .pushfoot { text-align: center; font-size: 12px; color: #6f6a61; margin: 14px 0 4px; }
   .pushfoot a { color: #1f3a5f; }
   .pushtitle { font-size: 18px; margin: 4px 0 12px; }
@@ -369,7 +371,8 @@ const KEY = 'renraku_board_name';
 let me = localStorage.getItem(KEY) || '';
 let view = 'notice';          // notice / handover / manual
 let notices = null, handovers = null, manuals = null;
-let tab = 'todo';
+let tab = 'todo';              // todo / done / past
+let managePast = false;        // 出した連絡で「過去の連絡」を見ているか
 let openQ = '';               // 質問欄を開いている連絡ID
 let draft = '';               // 申し送りの下書き
 let query = '';               // マニュアル検索
@@ -385,6 +388,8 @@ const pending = {};           // 送信中の返答（裏の更新で元に戻�
 const emptyCompose = () => ({ id: '', title: '', body: '', store: '全店', important: false, due: '', category: '', reply: '', audience: '全員' });
 const SHIFT = 'シフト募集';
 // 返答が済んだ状態（理解した、またはシフト募集に返答した）
+/** 期限が過ぎた連絡（サーバーが日付で判定）。ふだんの一覧から外して「過去の連絡」に入れる */
+const isPast = n => n.past === true;
 const isDone = n => n.reply === SHIFT ? ['出れる', '時間指定', '出れない'].includes(n.status) : n.status === '理解';
 const REPLY_LABEL = { '出れる': '出れる', '時間指定': '時間指定あり', '出れない': '出れない' };
 let compose = emptyCompose();
@@ -440,8 +445,9 @@ if (!inGas && !useApi) {
   ];
   const data = [
     { id: '3', date: '12/9', store: 'A店', important: false, title: '12/23 午後のシフト募集', body: '13時〜18時で1名募集します。', due: '', status: '', comment: '', reply: 'シフト募集', from: '山田', fromRole: 'SV', audience: '全員' },
-    { id: '2', date: '11/28', store: '全店', important: true, title: '年末年始の営業時間', body: '12/31は18時閉店、1/1は休業です。\n案内のしかた https://youtu.be/dQw4w9WgXcQ', due: '12/10', status: '', comment: '', from: '田中', fromRole: '本部', audience: '全員' },
+    { id: '2', date: '11/28', store: '全店', important: true, title: '年末年始の営業時間', body: '12/31は18時閉店、1/1は休業です。\n案内のしかた https://youtu.be/dQw4w9WgXcQ', due: '12/30', status: '', comment: '', from: '田中', fromRole: '本部', audience: '全員' },
     { id: '1', date: '11/20', store: 'A店', important: false, title: 'シューズの置き場所', body: '受付裏の棚に移動しました。', due: '', status: '', comment: '', category: '店舗' },
+    { id: '0', date: '11/15', store: '全店', important: false, title: '11月の棚卸し', body: '11/30までに数を入力してください。', due: '11/30', past: true, status: '', comment: '', from: '田中', fromRole: '本部', audience: '店長' },
   ];
   const ho = [{ at: '11/29(土) 21:10', name: '佐藤', body: 'レジ横の電球が切れかけています。\n替えは倉庫の上の棚です。' }];
   const man = [
@@ -828,7 +834,7 @@ function refresh() {
 
 /* ---- 画面切り替え ---- */
 function renderNav() {
-  const todo = notices ? notices.filter(n => !isDone(n)).length : 0;
+  const todo = notices ? notices.filter(n => !isDone(n) && !isPast(n)).length : 0;
   const item = (key, label, badge) => el('button', { class: view === key ? 'on' : '', onclick: () => go(key) },
     label, badge ? el('span', { class: 'count' }, badge) : null);
   const items = [item('notice', '連絡', todo), item('handover', '申し送り'), item('manual', 'マニュアル')];
@@ -943,6 +949,7 @@ function noticeCard(n) {
   const c = el('div', { class: 'card' + (n.important ? ' important' : '') },
     cardHead(n),
     el('div', { class: 'badges' },
+      isPast(n) && el('span', { class: 'badge gray' }, '期限切れ'),
       n.important && el('span', { class: 'badge red' }, '重要'),
       shift && el('span', { class: 'badge shift' }, 'シフト募集'),
       n.category && n.category !== role && !(role === '本部' && n.category === '本社') && !(role === '店長' && n.category === '店舗')
@@ -1001,10 +1008,13 @@ function renderNotices() {
   const roles = [...ROLE_LIST, 'その他'].filter(r => all.some(n => roleOf(n) === r));
   if (fromFilter && !roles.includes(fromFilter)) fromFilter = '';
   const shown = fromFilter ? all.filter(n => roleOf(n) === fromFilter) : all;
-  const todo = shown.filter(n => !isDone(n));
-  const done = shown.filter(isDone);
-  const list = tab === 'todo' ? todo : done;
-  const todoOf = r => all.filter(n => !isDone(n) && (!r || roleOf(n) === r)).length;
+  const now = shown.filter(n => !isPast(n));
+  const todo = now.filter(n => !isDone(n));
+  const done = now.filter(isDone);
+  const past = shown.filter(isPast);
+  if (tab === 'past' && !past.length) tab = 'todo';
+  const list = tab === 'past' ? past : tab === 'todo' ? todo : done;
+  const todoOf = r => all.filter(n => !isDone(n) && !isPast(n) && (!r || roleOf(n) === r)).length;
   // 差出人ごとのタイル（色：本部=紫 / SV=オレンジ / 店長=青 / その他=灰）
   const tileColor = { '': '#3a3a3c', '本部': 'var(--r-本部)', 'SV': 'var(--r-SV)', '店長': 'var(--r-店長)', 'スタッフ': 'var(--r-スタッフ)' };
   const chip = (r, label) => el('button', { class: 'tile' + (fromFilter === r ? ' on' : ''), style: '--c:' + (tileColor[r] || '#8e8e93'),
@@ -1023,7 +1033,10 @@ function renderNotices() {
     el('div', { class: 'tabs' },
       el('button', { class: tab === 'todo' ? 'on' : '', onclick: () => { tab = 'todo'; render(); } },
         '未確認', todo.length ? el('span', { class: 'count' }, todo.length) : null),
-      el('button', { class: tab === 'done' ? 'on' : '', onclick: () => { tab = 'done'; render(); } }, '確認済み')),
+      el('button', { class: tab === 'done' ? 'on' : '', onclick: () => { tab = 'done'; render(); } }, '確認済み'),
+      past.length > 0 && el('button', { class: tab === 'past' ? 'on' : '', onclick: () => { tab = 'past'; render(); } },
+        '過去', el('span', { class: 'pastn' }, past.length))),
+    tab === 'past' && el('div', { class: 'note' }, '期限が過ぎた連絡です。ふだんの一覧には出ません（確認・質問は今まで通りできます）'),
     list.length ? list.map(noticeCard)
       : el('div', { class: 'empty' }, tab === 'todo' ? '未確認の連絡はありません。おつかれさまです！' : 'まだありません'));
 }
@@ -1312,7 +1325,7 @@ function readList(list) {
 
 /** 「まだの人にもう一度通知」ボタン（通知の仕組みが使えるときだけ） */
 function remindButton(n) {
-  if (!window.pushReady) return null;
+  if (!window.pushReady || isPast(n)) return null;
   const yet = n.reads ? n.reads.filter(r => r.state === '未').length : (n.replies || []).filter(r => !r.status).length;
   if (!yet) return null;
   return el('button', { class: 'btn q', style: 'width:100%;margin-top:10px', disabled: busy, onclick: async () => {
@@ -1335,7 +1348,10 @@ function renderManage() {
   if (!pin) { renderPinForm(); return; }
   const all = allNotices || [];
   const hasMine = all.some(n => n.mine);
-  const list = manageMine && hasMine ? all.filter(n => n.mine) : all;
+  const mineList = manageMine && hasMine ? all.filter(n => n.mine) : all;
+  const pastCount = mineList.filter(isPast).length;
+  if (!pastCount) managePast = false;
+  const list = mineList.filter(n => isPast(n) === managePast);
   show(
     error && el('div', { class: 'msg' }, error),
     notice && el('div', { class: 'ok-msg' }, notice),
@@ -1343,7 +1359,13 @@ function renderManage() {
     hasMine && el('div', { class: 'filters' },
       el('button', { class: manageMine ? 'on' : '', onclick: () => { manageMine = true; render(); } }, '自分が出した連絡'),
       el('button', { class: manageMine ? '' : 'on', onclick: () => { manageMine = false; render(); } }, '担当店舗の連絡すべて')),
-    el('div', { class: 'note' }, '新しい順です。連絡ごとに、だれが読んだか・まだの人が名前で分かります'),
+    pastCount > 0 && el('div', { class: 'tabs' },
+      el('button', { class: managePast ? '' : 'on', onclick: () => { managePast = false; render(); } }, '掲載中'),
+      el('button', { class: managePast ? 'on' : '', onclick: () => { managePast = true; render(); } },
+        '過去の連絡', el('span', { class: 'pastn' }, pastCount))),
+    el('div', { class: 'note' }, managePast
+      ? '期限が過ぎた連絡です。スタッフのふだんの一覧からは外れています（期限を延ばすと戻ります）'
+      : '新しい順です。連絡ごとに、だれが読んだか・まだの人が名前で分かります'),
     list.length ? list.map(n => el('div', { class: 'card' + (n.important ? ' important' : '') },
       cardHead(n),
       el('div', { class: 'badges' },
