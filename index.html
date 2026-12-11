@@ -423,6 +423,7 @@ let compose = emptyCompose();
 let uploading = false;
 let categories = [];          // 連絡のカテゴリ
 let storeList = [];           // 連絡を出せる店舗
+let storeGroups = [];         // 店舗のまとまり（関東・千葉など）[{ name, stores }]
 let allNotices = null;        // 管理者用：掲載中の連絡すべて
 const VIEW_KEY = 'renraku_board_view', STORE_KEY = 'renraku_board_store', TOKEN_KEY = 'renraku_board_token';
 let token = localStorage.getItem(TOKEN_KEY) || '';   // 入ったときにもらう入場券（暗証番号の代わりに毎回送る）
@@ -523,7 +524,7 @@ if (!inGas && !useApi) {
     const m = staff.find(s => s.name === n), area = areaOf(m);
     const view = area.includes(v) ? v : area[0];
     later({ me: Object.assign({}, m, { area, view, pinAuth: !!m.pin || n === '鈴木' }), notices: data.filter(d => d.from !== n && (d.store === '全店' || d.store.split('、').includes(view))),
-      handovers: ho, manuals: man, categories: cats, stores: shops,
+      handovers: ho, manuals: man, categories: cats, stores: shops, groups: [{ name: '関東', stores: ['A店', 'B店'] }, { name: '千葉', stores: ['A店'] }],
       counts: { 'A店': { '店長': 1, '全員': 12 }, 'B店': { '店長': 1, '全員': 10 }, _sv: [{ name: '山田', area: ['A店', 'B店'] }, { name: '高木', area: ['B店'] }] } });
   };
   run.getNotices = () => later(data);
@@ -815,7 +816,7 @@ function loadCache() {
     const c = JSON.parse(localStorage.getItem(cacheKey()) || 'null');
     if (!c) return false;
     ({ notices, handovers, manuals } = c);
-    categories = c.categories || []; storeList = c.stores || [];
+    categories = c.categories || []; storeList = c.stores || []; storeGroups = c.groups || [];
     myInfo = c.myInfo || null; counts = c.counts || null;
     if (c.view && c.view !== viewStore) { notices = handovers = manuals = null; return false; } // 別の店舗のデータは使わない
     if (isAdmin && c.allNotices) allNotices = c.allNotices;
@@ -825,7 +826,7 @@ function loadCache() {
 function saveCache() {
   try {
     localStorage.setItem(cacheKey(), JSON.stringify({ notices, handovers, manuals, myInfo, counts, view: viewStore,
-      categories, stores: storeList, allNotices: isAdmin ? allNotices : null }));
+      categories, stores: storeList, groups: storeGroups, allNotices: isAdmin ? allNotices : null }));
   } catch (e) { /* 容量オーバーなどは無視 */ }
 }
 
@@ -867,6 +868,7 @@ function refresh() {
       notices = d.notices; handovers = d.handovers; manuals = d.manuals;
       if (d.categories) categories = d.categories;
       if (d.stores) storeList = d.stores;
+      if (d.groups) storeGroups = d.groups;
       if (d.counts) counts = d.counts;
       renderWho();
       applyPending();
@@ -1255,6 +1257,16 @@ function renderCompose() {
     busy = false; render();
   };
   const chipStores = myRole === 'SV' ? myArea : storeList;
+  // よく使う宛先：役割と店舗のまとまりを、まとめて選ぶ
+  const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+  const groupBtns = storeGroups.map(g => ({ name: g.name, stores: g.stores.filter(s => chipStores.includes(s)) }))
+    .filter(g => g.stores.length > 0 && !(myRole === 'SV' && sameSet(g.stores, chipStores)));
+  const preset = (label, on, act) => el('button', { class: on ? 'on' : '', disabled: busy, onclick: act }, label);
+  const presetChips = myRole !== '店長' && (groupBtns.length > 0 || myRole === '本部') && el('div', { class: 'chips' },
+    myRole === '本部' && preset('SV全体', compose.audience === 'SV' && !picked.length, () => { compose.audience = 'SV'; setStores([]); }),
+    preset(myRole === 'SV' ? '担当店の店長' : '店長全体', compose.audience === '店長' && !picked.length, () => { compose.audience = '店長'; setStores([]); }),
+    preset(myRole === 'SV' ? '担当店のスタッフ全員' : '全店スタッフ', compose.audience === '全員' && !picked.length, () => { compose.audience = '全員'; setStores([]); }),
+    groupBtns.map(g => preset(g.name + '（' + g.stores.length + '店）', sameSet(picked, g.stores), () => setStores(g.stores))));
   const storeChips = myRole === '店長'
     ? el('div', { class: 'hint', style: 'font-size:15px;color:#22201c' }, myInfo.store + ' のスタッフ全員に出します')
     : el('div', { class: 'chips' },
@@ -1321,6 +1333,8 @@ function renderCompose() {
       el('label', {}, '本文'), body,
       el('div', { class: 'tools' }, imgBtn), file,
       el('div', { class: 'hint' }, '画像は本文のカーソルの位置に入ります。URLは本文にそのまま貼ってください'),
+      presetChips && el('label', {}, 'よく使う宛先'), presetChips,
+      presetChips && el('div', { class: 'hint' }, '店舗のまとまり（関東・千葉など）は、だれに出すかを選んだまま店舗だけ選び直します'),
       audienceChips && el('label', {}, 'だれに出す？'), audienceChips,
       el('label', {}, 'どの店舗？'), storeChips,
       myRole !== '店長' && el('div', { class: 'hint' }, '複数選べます'),
