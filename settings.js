@@ -58,7 +58,12 @@
         el('h2', { style: 'margin:0 0 4px' }, '暗証番号'),
         el('div', { class: 'meta' }, '店長や本部からもらった番号を、自分の番号に変えられます'),
         el('div', { class: 'actions' },
-          el('button', { class: 'btn sub', onclick: () => go('pin') }, '暗証番号を変える'))));
+          el('button', { class: 'btn sub', onclick: () => go('pin') }, '暗証番号を変える'))),
+      typeof openUpdates === 'function' && el('div', { class: 'card' },
+        el('h2', { style: 'margin:0 0 4px' }, 'アップデートのお知らせ'),
+        el('div', { class: 'meta' }, '最近変わったことを見直せます'),
+        el('div', { class: 'actions' },
+          el('button', { class: 'btn sub', onclick: () => openUpdates() }, 'お知らせを見る'))));
   }
 
   /* ---- 今の画面の仕組みに足す ---- */

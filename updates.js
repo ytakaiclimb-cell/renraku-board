@@ -1,0 +1,82 @@
+/*
+ * 連絡ボード アップデートのお知らせ（画面側）
+ *
+ * 新しいお知らせ（UPDATES の先頭）を、まだ見ていない人に1回だけ出す。
+ * 「設定」からいつでも見直せる。管理者はLINEのグループに流せる。
+ * 次にアップデートしたときは、UPDATES の先頭に1つ足すだけ（id は日付など、前と違うものにする）。
+ */
+(function () {
+  const UPDATES = [
+    {
+      id: '2026-12-11',
+      title: '12/11 のアップデート',
+      all: [
+        '見た目を新しくしました',
+        '一人ずつの暗証番号で入るようになりました。番号は右上の「設定」から自分の番号に変えられます',
+        'スマホに通知が届くようになりました（連絡の画面の「通知をオンにする」から）',
+        '連絡の並び順を「期限が近い順・重要度順・投稿順」で切り替えられます',
+        '期限が過ぎた連絡は「過去の連絡」にまとまります',
+        '「質問あり」で聞いたことへの回答が、ボードで見られます',
+        'マニュアルのカテゴリを折りたためるようになりました',
+        'タスクに自分だけの「ToDo」を足しました。「ほかのアプリに送る」で、Googleタスク・メモ・LINEなどに送れます',
+        '使わない項目（申し送り・マニュアル・ToDo）は、「設定」で隠せます',
+      ],
+      admin: [
+        '「スタッフ」画面：人の追加・変更、仮の暗証番号の発行、だれがボードに入ったか・通知がオンかが分かります',
+        '連絡を出すときの「よく使う宛先」：店長全体・全店スタッフ・関東や千葉などの地域ごと',
+        '担当外の店舗にも連絡を出せます（店舗にまたがる施策など）',
+        '通知なしで出す（ミュート）、まだ読んでいない人にもう一度通知、質問にボードから回答',
+        '出した人の名前は管理者にだけ表示され、スタッフには役割だけが出ます',
+      ],
+    },
+  ];
+  const latest = UPDATES[0];
+  const seenKey = () => 'seenUpdate:' + (me || '');
+  let shownNow = false;     // この画面を開いている間に、もう出したか
+  let box = null;
+
+  function close() {
+    if (me) localStorage.setItem(seenKey(), latest.id);
+    if (box) box.remove();
+    box = null;
+  }
+
+  // LINEのグループに流す文（スタッフにも分かる「みんな」の分だけ）
+  function lineText(u) {
+    return ['【連絡ボード ' + u.title + '】', ...u.all.map(t => '・' + t), '', location.href.split('#')[0].split('?')[0]].join('\n');
+  }
+
+  function open(u) {
+    u = u || latest;
+    if (box) box.remove();
+    const list = items => el('ul', { style: 'margin:8px 0 0;padding-left:20px;line-height:1.6' }, items.map(t => el('li', { style: 'margin:4px 0' }, t)));
+    box = el('div', { style: 'position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px',
+      onclick: e => { if (e.target === box) close(); } },
+      el('div', { role: 'dialog', 'aria-label': 'アップデートのお知らせ',
+        style: 'background:#fff;border-radius:16px;max-width:480px;width:100%;max-height:85vh;overflow:auto;padding:20px' },
+        el('div', { class: 'meta', style: 'margin:0' }, 'アップデートのお知らせ'),
+        el('h2', { style: 'margin:4px 0 8px;font-size:20px' }, u.title),
+        el('b', {}, 'みんな'), list(u.all),
+        isAdmin && u.admin && u.admin.length && [el('b', { style: 'display:block;margin-top:14px' }, '管理者（本部・SV・店長）'), list(u.admin)],
+        isAdmin && el('a', { class: 'btn line', target: '_blank', rel: 'noopener', style: 'display:block;text-align:center;margin-top:16px',
+          href: 'https://line.me/R/share?text=' + encodeURIComponent(lineText(u)) }, 'LINEのグループに流す'),
+        isAdmin && el('div', { class: 'hint' }, 'LINEには「みんな」の分だけが入ります'),
+        el('button', { class: 'btn main', style: 'width:100%;margin-top:12px', onclick: close }, '閉じる')));
+    document.body.append(box);
+  }
+
+  /** 「設定」から見直す */
+  window.openUpdates = () => open(latest);
+
+  // 入ったあと、まだ見ていなければ1回だけ出す
+  const origNav = renderNav;
+  renderNav = function () {
+    origNav();
+    if (me && !shownNow && localStorage.getItem(seenKey()) !== latest.id) {
+      shownNow = true;
+      setTimeout(() => { if (me && localStorage.getItem(seenKey()) !== latest.id) open(latest); }, 300);
+    }
+  };
+  const origLogout = logout;
+  logout = function () { shownNow = false; if (box) { box.remove(); box = null; } return origLogout(); };
+})();
