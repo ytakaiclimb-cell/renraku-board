@@ -1028,7 +1028,6 @@ function renderNotices() {
       el('a', { class: 'btn line', target: '_blank', rel: 'noopener',
         href: 'https://line.me/R/share?text=' + encodeURIComponent('連絡ボードに新しい連絡があります\n' + location.href.split('#')[0]) },
         'LINEで知らせる')),
-    isAdmin && el('button', { class: 'newbtn', onclick: () => { compose = emptyCompose(); go('compose'); } }, '＋ 連絡を出す'),
     roles.length > 1 && el('div', { class: 'filters tiles' }, chip('', 'すべて'), roles.map(r => chip(r, r === 'その他' ? r : r + 'から'))),
     el('div', { class: 'tabs' },
       el('button', { class: tab === 'todo' ? 'on' : '', onclick: () => { tab = 'todo'; render(); } },
