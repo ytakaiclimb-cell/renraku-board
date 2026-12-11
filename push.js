@@ -99,8 +99,30 @@
     if (!silent) { pushMsg = 'この端末の通知を止めました。'; render(); }
   }
 
+  /**
+   * 端末では通知を許可済みなのに、ボード側の登録だけ消えているとき（名前の変更・入り直しのあと）、
+   * 確認を出さずにそのまま登録し直す
+   */
+  let restoring = false;
+  const canRestore = () => !sample && me && supported && Notification.permission === 'granted' && !localStorage.getItem(PUSH_TOKEN_KEY);
+  async function restore() {
+    if (restoring || !canRestore()) return;
+    restoring = true;
+    try {
+      const tok = await getToken();
+      if (tok && me) {
+        await call('registerPush', me, tok, deviceName());
+        localStorage.setItem(PUSH_TOKEN_KEY, tok);
+        localStorage.setItem(PUSH_CHECK_KEY, new Date().toDateString());
+        if (view === 'notice' || view === 'push') render();
+      }
+    } catch (e) { /* 失敗したときは、これまでどおり「設定する」から手で入れられる */ }
+    restoring = false;
+  }
+
   /** 1日1回、宛先が変わっていないか確かめて登録し直す */
   async function recheck() {
+    if (canRestore()) { await restore(); return; }
     if (sample || !me || !isOn()) return;
     // 開くたびに受け取りの準備をする（画面を開いている間の通知は、ここで受け取って通知欄に出す）
     try { await navigator.serviceWorker.register('firebase-messaging-sw.js'); await getMessaging(); } catch (e) { /* 何もしない */ }
@@ -119,6 +141,7 @@
   /* ---- 画面 ---- */
   function banner() {
     if (isOn()) return null;
+    if (canRestore()) { restore(); return null; }   // 許可済みなら聞かずに登録し直す
     const hid = Number(localStorage.getItem(PUSH_HIDE_KEY) || 0);
     if (Date.now() - hid < 7 * 864e5) return null;   // 「あとで」から1週間は出さない
     return el('div', { class: 'pushbar' },
