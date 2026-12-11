@@ -356,6 +356,8 @@
   .pushbar-t { color: var(--ink); }
   .pushsteps .num { background: var(--blue); }
   .pushfoot a { color: var(--blue); }
+  /* タブが6つ以上のとき（管理者）は文字を小さく */
+  nav:has(> button:nth-child(6)) button { font-size: 11px; letter-spacing: -0.3px; }
 </style>
 </head>
 <body>
@@ -498,6 +500,23 @@ if (!inGas && !useApi) {
   run.changePin = (n, o, x) => n === '鈴木' && o !== '1234' ? setTimeout(() => fail(new Error('今の暗証番号がちがいます。（あと4回）')), 200)
     : !/^\d{4}$/.test(x) ? setTimeout(() => fail(new Error('新しい暗証番号は4けたの数字にしてください。')), 200)
     : later({ token: 'sample-token', name: n });
+  // スタッフ管理（見本）
+  const lv = { '本部': 4, 'SV': 3, '店長': 2, 'スタッフ': 1 };
+  const adminView = n => {
+    const m = staff.find(s => s.name === n), stores = areaOf(m).concat(m.role === '本部' ? ['本部'] : []);
+    const roles = Object.keys(lv).filter(r => m.role === '本部' || lv[r] < lv[m.role]);
+    return { stores, roles, canArea: m.role === '本部', list: staff.filter(s => stores.includes(s.store)).map(s => Object.assign({ active: s.active !== false, hasPin: s.name === '鈴木' || !!s.pin }, s,
+      { editable: s.name !== n && (m.role === '本部' || lv[s.role] < lv[m.role]) })) };
+  };
+  run.getStaffAdmin = n => later(adminView(n));
+  run.saveStaff = (n, p, x) => {
+    if (!x.orig && staff.some(s => s.name === x.name.trim())) return setTimeout(() => fail(new Error('同じ名前の人がいます。')), 200);
+    const t = x.orig ? staff.find(s => s.name === x.orig) : (staff.push({ name: x.name.trim(), area: [] }), staff[staff.length - 1]);
+    Object.assign(t, { store: x.store, role: x.role, admin: x.role !== 'スタッフ', active: x.active !== false });
+    if (x.role === 'SV' && x.area) t.area = x.area.split('、');
+    later(adminView(n));
+  };
+  run.issuePin = (n, p, w) => { const t = staff.find(s => s.name === w); t.pin = true; later({ name: w, pin: '5826' }); };
   const areaOf = m => m.role === '本部' ? shops : m.role === 'SV' ? m.area : [m.store];
   run.init = (n, v) => {
     const m = staff.find(s => s.name === n), area = areaOf(m);
@@ -1558,5 +1577,6 @@ if (me) { loadCache(); go('notice'); } else showLogin();
 <script src="push-config.js"></script>
 <script src="push.js"></script>
 <script src="pin.js"></script>
+<script src="staff.js"></script>
 </body>
 </html>

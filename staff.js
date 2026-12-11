@@ -1,0 +1,177 @@
+/*
+ * 連絡ボード スタッフ管理（画面側）
+ *
+ * 店長は自分の店、SVは担当店舗、本部は全店舗の人を、追加・変更・仮の暗証番号の発行ができる。
+ * 暗証番号そのものはサーバーから来ない（発行したときに、その場で1回だけ見せる）。
+ * サーバー側はコード.gs の getStaffAdmin / saveStaff / issuePin を使う。
+ */
+(function () {
+  let sData = null;      // { stores, roles, canArea, list }
+  let sStore = '';       // 見ている店舗
+  let sOpen = '';        // 開いている人（'+' は追加）
+  let sForm = {};        // 入力中の内容
+  let sIssued = null;    // { name, pin } 発行したばかりの番号
+  let sBusy = false;
+  let sShowOff = false;  // 在籍していない人も見る
+
+  const canUse = () => isAdmin && myInfo && myInfo.role !== 'スタッフ';
+
+  async function load() {
+    if (!pin) { render(); return; }
+    if (!sData) loading();
+    try {
+      sData = await call('getStaffAdmin', me, pin);
+      if (sData.stores.indexOf(sStore) < 0) sStore = sData.stores.indexOf(viewStore) >= 0 ? viewStore : sData.stores[0] || '';
+    } catch (e) { error = staffError(e); }
+    if (view === 'staff') render();
+  }
+
+  function staffError(e) {
+    const m = String(e && e.message || e);
+    if (m.includes('不正な操作')) return 'まだこの機能が使えません。本部に「サーバーの更新」を頼んでください。';
+    return handleAdminError(e);
+  }
+
+  function openForm(p) {
+    sIssued = null; error = ''; notice = '';
+    if (!p) { sOpen = '+'; sForm = { name: '', store: sStore, role: sData.roles[sData.roles.length - 1], active: true, area: '' }; }
+    else { sOpen = p.name; sForm = { orig: p.name, store: p.store, role: p.role, active: p.active, area: p.area.join('、') }; }
+    render();
+  }
+
+  async function save() {
+    if (sBusy) return;
+    if (sOpen === '+' && !sForm.name.trim()) { error = '名前を書いてください。'; render(); return; }
+    sBusy = true; error = ''; render();
+    try {
+      sData = await call('saveStaff', me, pin, sForm);
+      notice = (sForm.orig || sForm.name.trim()) + ' さんを' + (sForm.orig ? '変更しました。' : '追加しました。続けて「仮の暗証番号を発行」すると、本人だけが入れるようになります。');
+      const added = sForm.orig ? '' : sForm.name.trim();
+      sOpen = added; sForm = {};
+      if (added) { const p = sData.list.find(x => x.name === added); if (p) { sOpen = ''; openForm(p); notice = added + ' さんを追加しました。続けて「仮の暗証番号を発行」すると、本人だけが入れるようになります。'; } }
+      else sOpen = '';
+    } catch (e) { error = staffError(e); }
+    sBusy = false; render();
+  }
+
+  async function issue(name) {
+    if (sBusy) return;
+    if (!confirm(name + ' さんの仮の暗証番号を発行しますか？\n今の番号と、今入っているスマホは使えなくなります（新しい番号で入り直しになります）。')) return;
+    sBusy = true; error = ''; render();
+    try {
+      sIssued = await call('issuePin', me, pin, name);
+      const p = sData.list.find(x => x.name === name);
+      if (p) p.hasPin = true;
+    } catch (e) { error = staffError(e); }
+    sBusy = false; render();
+  }
+
+  function sel(value, options, onchange) {
+    return el('select', { onchange: e => onchange(e.target.value) },
+      options.map(o => el('option', { value: o, selected: o === value }, o)));
+  }
+
+  function editBox(p) {
+    const isNew = !p;
+    const roleOpts = p && sData.roles.indexOf(p.role) < 0 ? [p.role].concat(sData.roles) : sData.roles;
+    return el('div', { class: 'card form', style: 'margin:8px 0 12px' },
+      isNew && el('label', {}, '名前', el('input', { type: 'text', value: sForm.name, maxlength: '20', placeholder: '例：山田 花子',
+        oninput: e => { sForm.name = e.target.value; } })),
+      isNew && el('div', { class: 'meta' }, '同じ名前の人がいるときは「山田 花子」のように区別してください。名前はあとから変えられません。'),
+      el('label', {}, '役割', sel(sForm.role, roleOpts, v => { sForm.role = v; render(); })),
+      sData.stores.length > 1 && el('label', {}, '店舗', sel(sForm.store, sData.stores, v => { sForm.store = v; })),
+      sData.canArea && sForm.role === 'SV' && el('label', {}, '担当店舗（「、」で区切る）',
+        el('input', { type: 'text', value: sForm.area, placeholder: '例：船橋店、八千代店', oninput: e => { sForm.area = e.target.value; } })),
+      !isNew && el('label', { style: 'display:flex;align-items:center;gap:8px' },
+        el('input', { type: 'checkbox', checked: sForm.active, onchange: e => { sForm.active = e.target.checked; } }),
+        '在籍している（外すと、この人はボードに入れなくなります）'),
+      el('div', { style: 'display:flex;gap:8px;margin-top:12px' },
+        el('button', { class: 'btn ok', style: 'flex:1', disabled: sBusy, onclick: save }, sBusy ? '保存しています…' : (isNew ? '追加する' : '保存する')),
+        el('button', { class: 'btn sub', onclick: () => { sOpen = ''; sIssued = null; error = ''; render(); } }, 'とじる')),
+      !isNew && el('div', { style: 'margin-top:16px;border-top:1px solid #e5e5ea;padding-top:12px' },
+        el('div', { style: 'font-weight:700' }, '暗証番号'),
+        sIssued && sIssued.name === p.name
+          ? el('div', { style: 'margin-top:8px;padding:12px;border-radius:12px;background:#fef9c3;text-align:center' },
+              el('div', { class: 'meta' }, p.name + ' さんの仮の暗証番号'),
+              el('div', { style: 'font-size:36px;font-weight:800;letter-spacing:10px;margin:4px 0' }, sIssued.pin),
+              el('div', { class: 'meta' }, 'メモして本人に直接伝えてください。この番号は、とじると二度と表示されません。本人には、入ったあと上の「暗証番号」から自分の番号に変えてもらってください。'))
+          : el('div', {},
+              el('div', { class: 'meta', style: 'margin:4px 0 8px' }, p.hasPin ? '設定されています（番号はだれにも見えません）。忘れたときは、仮の番号を発行し直します。' : 'まだありません。発行すると、この番号を知っている本人だけが入れるようになります。'),
+              el('button', { class: 'btn main', style: 'width:100%', disabled: sBusy, onclick: () => issue(p.name) },
+                p.hasPin ? '仮の暗証番号を発行し直す' : '仮の暗証番号を発行する'))));
+  }
+
+  function row(p) {
+    const open = sOpen === p.name;
+    return el('div', {},
+      el('button', { class: 'card', disabled: !p.editable,
+        style: 'display:flex;align-items:center;gap:10px;width:100%;text-align:left;margin:0 0 8px;border:none;cursor:' + (p.editable ? 'pointer' : 'default') + (p.active ? '' : ';opacity:.6'),
+        onclick: () => { if (!p.editable) return; if (open) { sOpen = ''; sIssued = null; render(); } else openForm(p); } },
+        el('span', { class: 'avatar r-' + p.role, style: 'flex:none' }, p.name.slice(0, 1)),
+        el('span', { style: 'flex:1;min-width:0' },
+          el('div', { style: 'font-weight:700' }, p.name),
+          el('div', { class: 'badges', style: 'margin-top:4px' },
+            el('span', { class: 'badge gray' }, p.role),
+            p.role === 'SV' && p.area.length > 0 && el('span', { class: 'badge gray' }, '担当 ' + p.area.join('・')),
+            !p.active && el('span', { class: 'badge red' }, '在籍していない'),
+            p.hasPin ? el('span', { class: 'badge green' }, '暗証番号あり') : el('span', { class: 'badge yellow' }, '暗証番号なし'))),
+        el('span', { class: 'meta', style: 'flex:none' }, p.editable ? (open ? '▲' : '変更 ›') : '')),
+      open && editBox(p));
+  }
+
+  function renderStaff() {
+    if (!canUse()) {
+      show(el('div', { class: 'msg' }, '店長・SV・本部だけが見られます。'),
+        el('button', { class: 'btn sub', style: 'width:100%', onclick: () => go('notice') }, 'もどる'));
+      return;
+    }
+    if (!pin) { renderPinForm(); return; }
+    if (!sData) { show(error ? el('div', { class: 'msg' }, error) : el('div', { class: 'loading' }, '読み込み中…')); return; }
+    const inStore = sData.list.filter(p => p.store === sStore);
+    const on = inStore.filter(p => p.active), off = inStore.filter(p => !p.active);
+    const noPin = on.filter(p => !p.hasPin).length;
+    show(
+      el('h2', { style: 'margin:4px 0 8px;font-size:20px' }, 'スタッフ管理'),
+      error && el('div', { class: 'msg' }, error),
+      notice && el('div', { class: 'ok-msg' }, notice),
+      sData.stores.length > 1 && el('label', { class: 'storepick' }, el('span', {}, '店舗'),
+        sel(sStore, sData.stores, v => { sStore = v; sOpen = ''; sIssued = null; notice = ''; render(); })),
+      el('div', { class: 'note' }, sStore + '：在籍 ' + on.length + '名' + (noPin ? '（暗証番号なし ' + noPin + '名）' : '') + '。名前を押すと変更できます。'),
+      sOpen === '+' ? editBox(null) : el('button', { class: 'newbtn', onclick: () => openForm(null) }, '＋ 人を追加'),
+      on.map(row),
+      off.length > 0 && el('button', { class: 'linkbtn', style: 'width:100%;min-height:44px', onclick: () => { sShowOff = !sShowOff; render(); } },
+        (sShowOff ? '▲ ' : '▼ ') + '在籍していない人（' + off.length + '名）'),
+      sShowOff && off.map(row),
+      el('div', { class: 'meta', style: 'margin:16px 4px' }, '名前の変更や、ここで変えられない人（自分・同じ役割以上の人）は本部に頼んでください。'));
+  }
+
+  /* ---- 今の画面の仕組みに足す ---- */
+  const origRender = render, origGo = go, origNav = renderNav, origLogout = logout;
+
+  render = function () {
+    if (view === 'staff') { renderNav(); renderStaff(); return; }
+    origRender();
+  };
+
+  go = async function (next, keepNotice) {
+    if (next !== 'staff') return origGo(next, keepNotice);
+    view = 'staff'; error = '';
+    if (!keepNotice) notice = '';
+    sOpen = ''; sIssued = null;
+    renderWho(); renderNav();
+    window.scrollTo(0, 0);
+    render();
+    if (canUse()) load();
+  };
+
+  renderNav = function () {
+    origNav();
+    if (!canUse()) return;
+    nav.append(el('button', { class: view === 'staff' ? 'on' : '', onclick: () => go('staff') }, 'スタッフ'));
+  };
+
+  logout = function () {
+    sData = null; sStore = ''; sOpen = ''; sIssued = null;
+    return origLogout();
+  };
+})();
