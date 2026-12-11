@@ -44,17 +44,20 @@
   function openForm(p) {
     sIssued = null; error = ''; notice = '';
     if (!p) { sOpen = '+'; sForm = { name: '', store: sStore, role: sData.roles[sData.roles.length - 1], active: true, area: '' }; }
-    else { sOpen = p.name; sForm = { orig: p.name, store: p.store, role: p.role, active: p.active, area: p.area.join('、') }; }
+    else { sOpen = p.name; sForm = { orig: p.name, name: p.name, store: p.store, role: p.role, active: p.active, area: p.area.join('、') }; }
     render();
   }
 
   async function save() {
     if (sBusy) return;
-    if (sOpen === '+' && !sForm.name.trim()) { error = '名前を書いてください。'; render(); return; }
+    if (!String(sForm.name || '').trim()) { error = '名前を書いてください。'; render(); return; }
+    const renamed = sForm.orig && sForm.name.trim() !== sForm.orig;
+    if (renamed && !confirm(sForm.orig + ' さんの名前を「' + sForm.name.trim() + '」に変えますか？\n今までの連絡・タスクなどの記録も新しい名前になります。\n本人は、新しい名前を選んで入り直します（暗証番号はそのまま）。')) return;
     sBusy = true; error = ''; render();
     try {
       sData = checked(await call('saveStaff', me, pin, sForm));
-      notice = (sForm.orig || sForm.name.trim()) + ' さんを' + (sForm.orig ? '変更しました。' : '追加しました。続けて「仮の暗証番号を発行」すると、本人だけが入れるようになります。');
+      notice = renamed ? sForm.orig + ' さんの名前を「' + sForm.name.trim() + '」に変えました。本人に、新しい名前を選んで入り直すよう伝えてください（暗証番号はそのまま）。'
+        : (sForm.orig || sForm.name.trim()) + ' さんを' + (sForm.orig ? '変更しました。' : '追加しました。続けて「仮の暗証番号を発行」すると、本人だけが入れるようになります。');
       const added = sForm.orig ? '' : sForm.name.trim();
       sOpen = added; sForm = {};
       if (added) { const p = sData.list.find(x => x.name === added); if (p) { sOpen = ''; openForm(p); notice = added + ' さんを追加しました。続けて「仮の暗証番号を発行」すると、本人だけが入れるようになります。'; } }
@@ -95,9 +98,10 @@
     const isNew = !p;
     const roleOpts = p && sData.roles.indexOf(p.role) < 0 ? [p.role].concat(sData.roles) : sData.roles;
     return el('div', { class: 'card form', style: 'margin:8px 0 12px' },
-      isNew && el('label', {}, '名前', el('input', { type: 'text', value: sForm.name, maxlength: '20', placeholder: '例：山田 花子',
+      el('label', {}, '名前', el('input', { type: 'text', value: sForm.name, maxlength: '20', placeholder: '例：山田 花子',
         oninput: e => { sForm.name = e.target.value; } })),
-      isNew && el('div', { class: 'meta' }, '同じ名前の人がいるときは「山田 花子」のように区別してください。名前はあとから変えられません。'),
+      el('div', { class: 'meta' }, isNew ? '同じ名前の人がいるときは「山田 花子」のように区別してください。'
+        : '名前を変えると、今までの記録も新しい名前になります。本人は新しい名前で入り直します。'),
       el('label', {}, '役割', sel(sForm.role, roleOpts, v => { sForm.role = v; render(); })),
       sData.stores.length > 1 && el('label', {}, '店舗', sel(sForm.store, sData.stores, v => { sForm.store = v; })),
       sData.canArea && sForm.role === 'SV' && el('label', {}, '担当店舗（「、」で区切る）',
@@ -114,7 +118,7 @@
           ? el('div', { style: 'margin-top:8px;padding:12px;border-radius:12px;background:#fef9c3;text-align:center' },
               el('div', { class: 'meta' }, p.name + ' さんの仮の暗証番号'),
               el('div', { style: 'font-size:36px;font-weight:800;letter-spacing:10px;margin:4px 0' }, sIssued.pin),
-              el('div', { class: 'meta' }, 'メモして本人に直接伝えてください。この番号は、とじると二度と表示されません。本人には、入ったあと上の「暗証番号」から自分の番号に変えてもらってください。'))
+              el('div', { class: 'meta' }, 'メモして本人に直接伝えてください。この番号は、とじると二度と表示されません。本人には、入ったあと右上の「設定」→「暗証番号を変える」から自分の番号に変えてもらってください。'))
           : el('div', {},
               el('div', { class: 'meta', style: 'margin:4px 0 8px' }, p.hasPin ? '設定されています（番号はだれにも見えません）。忘れたときは、仮の番号を発行し直します。' : 'まだありません。発行すると、この番号を知っている本人だけが入れるようになります。'),
               el('button', { class: 'btn main', style: 'width:100%', disabled: sBusy, onclick: () => issue(p.name) },
@@ -171,7 +175,7 @@
       off.length > 0 && el('button', { class: 'linkbtn', style: 'width:100%;min-height:44px', onclick: () => { sShowOff = !sShowOff; render(); } },
         (sShowOff ? '▲ ' : '▼ ') + '在籍していない人（' + off.length + '名）'),
       sShowOff && off.map(row),
-      el('div', { class: 'meta', style: 'margin:16px 4px' }, '名前の変更や、ここで変えられない人（自分・同じ役割以上の人）は本部に頼んでください。'));
+      el('div', { class: 'meta', style: 'margin:16px 4px' }, 'ここで変えられない人（自分・同じ役割以上の人）は本部に頼んでください。'));
   }
 
   /* ---- 今の画面の仕組みに足す ---- */

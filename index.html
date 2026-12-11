@@ -514,8 +514,9 @@ if (!inGas && !useApi) {
   run.getStaffAdmin = n => later(adminView(n));
   run.saveStaff = (n, p, x) => {
     if (!x.orig && staff.some(s => s.name === x.name.trim())) return setTimeout(() => fail(new Error('同じ名前の人がいます。')), 200);
+    if (x.orig && x.name.trim() !== x.orig && staff.some(s => s.name === x.name.trim())) return setTimeout(() => fail(new Error('同じ名前の人がいます。')), 200);
     const t = x.orig ? staff.find(s => s.name === x.orig) : (staff.push({ name: x.name.trim(), area: [] }), staff[staff.length - 1]);
-    Object.assign(t, { store: x.store, role: x.role, admin: x.role !== 'スタッフ', active: x.active !== false });
+    Object.assign(t, { name: x.name.trim(), store: x.store, role: x.role, admin: x.role !== 'スタッフ', active: x.active !== false });
     if (x.role === 'SV' && x.area) t.area = x.area.split('、');
     later(adminView(n));
   };

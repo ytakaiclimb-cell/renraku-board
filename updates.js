@@ -8,6 +8,14 @@
 (function () {
   const UPDATES = [
     {
+      id: '2026-12-11-2',
+      title: '12/11 のアップデート（追加）',
+      all: [],
+      admin: [
+        '「スタッフ」画面で、名前を変えられるようになりました。今までの連絡・タスクなどの記録も新しい名前になります。本人は新しい名前を選んで入り直します（暗証番号はそのまま）',
+      ],
+    },
+    {
       id: '2026-12-11',
       title: '12/11 のアップデート',
       all: [
@@ -30,13 +38,15 @@
       ],
     },
   ];
-  const latest = UPDATES[0];
+  // その人に関係のある一番新しいお知らせ（スタッフには管理者向けだけのお知らせは出さない）
+  const forMe = u => u.all.length > 0 || (isAdmin && u.admin && u.admin.length > 0);
+  const latestFor = () => UPDATES.find(forMe) || UPDATES[0];
   const seenKey = () => 'seenUpdate:' + (me || '');
   let shownNow = false;     // この画面を開いている間に、もう出したか
   let box = null;
 
   function close() {
-    if (me) localStorage.setItem(seenKey(), latest.id);
+    if (me) localStorage.setItem(seenKey(), latestFor().id);
     if (box) box.remove();
     box = null;
   }
@@ -47,7 +57,7 @@
   }
 
   function open(u) {
-    u = u || latest;
+    u = u || latestFor();
     if (box) box.remove();
     const list = items => el('ul', { style: 'margin:8px 0 0;padding-left:20px;line-height:1.6' }, items.map(t => el('li', { style: 'margin:4px 0' }, t)));
     box = el('div', { style: 'position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px',
@@ -56,25 +66,25 @@
         style: 'background:#fff;border-radius:16px;max-width:480px;width:100%;max-height:85vh;overflow:auto;padding:20px' },
         el('div', { class: 'meta', style: 'margin:0' }, 'アップデートのお知らせ'),
         el('h2', { style: 'margin:4px 0 8px;font-size:20px' }, u.title),
-        el('b', {}, 'みんな'), list(u.all),
+        u.all.length > 0 && [el('b', {}, 'みんな'), list(u.all)],
         isAdmin && u.admin && u.admin.length && [el('b', { style: 'display:block;margin-top:14px' }, '管理者（本部・SV・店長）'), list(u.admin)],
-        isAdmin && el('a', { class: 'btn line', target: '_blank', rel: 'noopener', style: 'display:block;text-align:center;margin-top:16px',
+        isAdmin && u.all.length > 0 && el('a', { class: 'btn line', target: '_blank', rel: 'noopener', style: 'display:block;text-align:center;margin-top:16px',
           href: 'https://line.me/R/share?text=' + encodeURIComponent(lineText(u)) }, 'LINEのグループに流す'),
-        isAdmin && el('div', { class: 'hint' }, 'LINEには「みんな」の分だけが入ります'),
+        isAdmin && u.all.length > 0 && el('div', { class: 'hint' }, 'LINEには「みんな」の分だけが入ります'),
         el('button', { class: 'btn main', style: 'width:100%;margin-top:12px', onclick: close }, '閉じる')));
     document.body.append(box);
   }
 
   /** 「設定」から見直す */
-  window.openUpdates = () => open(latest);
+  window.openUpdates = () => open(latestFor());
 
   // 入ったあと、まだ見ていなければ1回だけ出す
   const origNav = renderNav;
   renderNav = function () {
     origNav();
-    if (me && !shownNow && localStorage.getItem(seenKey()) !== latest.id) {
+    if (me && !shownNow && localStorage.getItem(seenKey()) !== latestFor().id) {
       shownNow = true;
-      setTimeout(() => { if (me && localStorage.getItem(seenKey()) !== latest.id) open(latest); }, 300);
+      setTimeout(() => { if (me && localStorage.getItem(seenKey()) !== latestFor().id) open(); }, 300);
     }
   };
   const origLogout = logout;
