@@ -20,10 +20,19 @@
     if (!pin) { render(); return; }
     if (!sData) loading();
     try {
-      sData = await call('getStaffAdmin', me, pin);
+      sData = checked(await call('getStaffAdmin', me, pin));
       if (sData.stores.indexOf(sStore) < 0) sStore = sData.stores.indexOf(viewStore) >= 0 ? viewStore : sData.stores[0] || '';
-    } catch (e) { error = staffError(e); }
+    } catch (e) { if (view === 'staff') error = staffError(e); }
     if (view === 'staff') render();
+  }
+
+  /** サーバーからの返事が正しい形か確かめる（古いサーバーや別の関数と取り違えたとき） */
+  function checked(r) {
+    if (!r || !Array.isArray(r.stores) || !Array.isArray(r.list)) {
+      sData = null;
+      throw new Error('スタッフの一覧を読み込めませんでした。本部に「サーバーの更新（最新のコード.gs）」を頼んでください。');
+    }
+    return r;
   }
 
   function staffError(e) {
@@ -44,7 +53,7 @@
     if (sOpen === '+' && !sForm.name.trim()) { error = '名前を書いてください。'; render(); return; }
     sBusy = true; error = ''; render();
     try {
-      sData = await call('saveStaff', me, pin, sForm);
+      sData = checked(await call('saveStaff', me, pin, sForm));
       notice = (sForm.orig || sForm.name.trim()) + ' さんを' + (sForm.orig ? '変更しました。' : '追加しました。続けて「仮の暗証番号を発行」すると、本人だけが入れるようになります。');
       const added = sForm.orig ? '' : sForm.name.trim();
       sOpen = added; sForm = {};
@@ -59,7 +68,9 @@
     if (!confirm(name + ' さんの仮の暗証番号を発行しますか？\n今の番号と、今入っているスマホは使えなくなります（新しい番号で入り直しになります）。')) return;
     sBusy = true; error = ''; render();
     try {
-      sIssued = await call('issuePin', me, pin, name);
+      const r = await call('issuePin', me, pin, name);
+      if (!r || !/^\d{4}$/.test(String(r.pin))) throw new Error('番号を発行できませんでした。本部に「サーバーの更新（最新のコード.gs）」を頼んでください。');
+      sIssued = r;
       const p = sData.list.find(x => x.name === name);
       if (p) p.hasPin = true;
     } catch (e) { error = staffError(e); }
@@ -123,7 +134,7 @@
             el('span', { class: 'badge gray' }, p.role),
             p.role === 'SV' && p.area.length > 0 && el('span', { class: 'badge gray' }, '担当 ' + p.area.join('・')),
             !p.active && el('span', { class: 'badge red' }, '在籍していない'),
-            p.active && (p.seen ? el('span', { class: 'badge blue' }, '入った・最後 ' + seenText(p.seen)) : el('span', { class: 'badge red' }, 'まだ入っていない')),
+            p.active && typeof p.seen === 'number' && (p.seen ? el('span', { class: 'badge blue' }, '入った・最後 ' + seenText(p.seen)) : el('span', { class: 'badge red' }, 'まだ入っていない')),
             p.active && p.seen > 0 && (p.push ? el('span', { class: 'badge green' }, '通知オン') : el('span', { class: 'badge gray' }, '通知オフ')),
             p.hasPin ? el('span', { class: 'badge green' }, '暗証番号あり') : el('span', { class: 'badge yellow' }, '暗証番号なし'))),
         el('span', { class: 'meta', style: 'flex:none' }, p.editable ? (open ? '▲' : '変更 ›') : '')),
@@ -150,7 +161,7 @@
       sData.stores.length > 1 && el('label', { class: 'storepick' }, el('span', {}, '店舗'),
         sel(sStore, sData.stores, v => { sStore = v; sOpen = ''; sIssued = null; notice = ''; render(); })),
       el('div', { class: 'note' }, sStore + '：在籍 ' + on.length + '名' + (noPin ? '（暗証番号なし ' + noPin + '名）' : '') + '。名前を押すと変更できます。'),
-      on.length > 0 && el('div', { class: 'card', style: 'margin:0 0 10px' },
+      on.length > 0 && on.every(p => typeof p.seen === 'number') && el('div', { class: 'card', style: 'margin:0 0 10px' },
         el('div', { style: 'font-weight:700' }, 'ボードに入った人　' + entered + ' / ' + on.length + '名'),
         el('div', { style: 'height:8px;border-radius:4px;background:#e5e5ea;margin:8px 0 6px;overflow:hidden' },
           el('div', { style: 'height:100%;background:#34c759;width:' + Math.round(entered / on.length * 100) + '%' })),
