@@ -24,7 +24,6 @@
   let tTodoText = '', tTodoDue = '';   // ToDoを足す欄
   let tTodoEdit = '';          // 書き換え中のToDoのID
   let tTodoShowDone = false;   // 終わったToDoを出すか
-  let tShareOpen = '';         // 「ほかのアプリへ」を開いているタスク・ToDoのID
   const sample = !inGas && !useApi;
 
   /* ---- 見本モード（パソコンでファイルを直接開いたとき） ---- */
@@ -213,9 +212,9 @@
     const tab = (key, label, n) => el('button', { class: tTab === key ? 'on' : '', onclick: () => { tTab = key; tTodoEdit = ''; renderTasks(); } },
       label, n ? el('span', { class: 'count' }, n) : null);
     const tabs = el('div', { class: 'tabs' },
-      tData && tab('mine', '振られたタスク', openCount()),
+      tData && tab('mine', '振られた', openCount()),
       tTodos && tab('todo', 'ToDo', openTodos()),
-      canAssign && tab('sent', '振ったタスク'));
+      canAssign && tab('sent', '振った'));
 
     show(
       error && el('div', { class: 'msg' }, error),
@@ -269,10 +268,7 @@
     if (t.state !== '完了') btns.push(el('button', { class: 'btn ok', disabled: busy, onclick: () => { tDoneOpen = t.id; tReport = ''; renderTasks(); } }, '完了にする'));
     else btns.push(el('button', { class: 'btn no', disabled: busy, onclick: () => act('status', { id: t.id, status: '対応中' }, '未完了に戻しました。') }, '未完了に戻す'));
     c.append(el('div', { class: 'actions' }, btns));
-    if (t.state !== '完了') {
-      c.append(el('div', { style: 'margin-top:10px' }, shareToggle('task' + t.id)));
-      if (tShareOpen === 'task' + t.id) c.append(sharePanel({ title: t.title, body: t.body || '', due: t.due }));
-    }
+    if (t.state !== '完了') c.append(el('div', { style: 'margin-top:10px' }, shareBtn({ title: t.title, body: t.body || '', due: t.due })));
     if (tData.canAssign && tData.people.length && t.state !== '完了') {
       c.append(el('button', { class: 'linkbtn', style: 'margin-top:10px', onclick: () => openCompose(t) }, '→ このタスクを部下に振る'));
     }
@@ -395,51 +391,15 @@
           t.done && t.doneAt && el('span', {}, t.doneAt + ' に完了'))),
       el('div', { style: 'flex:none;display:flex;flex-direction:column;gap:8px;align-items:flex-end' },
         el('button', { class: 'linkbtn', onclick: () => { tTodoEdit = t.id; error = ''; renderTasks(); } }, '編集'),
-        !t.done && shareToggle('todo' + t.id))),
-      !t.done && tShareOpen === 'todo' + t.id && sharePanel({ title: t.text, body: '', due: t.due }));
+        !t.done && shareBtn({ title: t.text, body: '', due: t.due }))));
   }
 
-  /* ---- ほかのアプリへ（Googleカレンダー・リマインダー・共有） ---- */
-  function shareToggle(key) {
-    return el('button', { class: 'linkbtn', onclick: () => { tShareOpen = tShareOpen === key ? '' : key; renderTasks(); } },
-      tShareOpen === key ? '閉じる' : 'ほかのアプリへ');
+  /* ---- ほかのアプリに送る（スマホの「共有」を開く。Googleタスク・メモ・LINEなど） ---- */
+  function shareBtn(x) {
+    return el('button', { class: 'linkbtn', onclick: () => shareOther(x) }, 'ほかのアプリに送る');
   }
-  const ymd = s => s.replace(/-/g, '');
-  function dayAfter(s) {
-    const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + 1);
-    return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
-  }
-  function todayStr() {
-    const d = new Date();
-    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-  }
-  const boardUrl = () => location.href.split('#')[0].split('?')[0];
   function shareText(x) {
     return [x.title, x.body, x.due ? '期限：' + dueText(x.due) : '', '（連絡ボードより）'].filter(Boolean).join('\n');
-  }
-  // Googleカレンダーの「予定を作る」画面を開く（期限の日の終日。期限がなければ今日）
-  function gcalUrl(x) {
-    const day = x.due || todayStr();
-    return 'https://calendar.google.com/calendar/render?action=TEMPLATE'
-      + '&text=' + encodeURIComponent(x.title.slice(0, 200))
-      + '&dates=' + ymd(day) + '/' + dayAfter(day)
-      + '&details=' + encodeURIComponent(((x.body ? x.body + '\n\n' : '') + '連絡ボード：' + boardUrl()).slice(0, 1500));
-  }
-  // カレンダー・リマインダー用のファイル（期限の日の朝9時に知らせる）
-  function saveIcs(x) {
-    const day = x.due || todayStr();
-    const esc = v => String(v).replace(/\\/g, '\\\\').replace(/[;,]/g, m => '\\' + m).replace(/\r?\n/g, '\\n');
-    const now = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//renraku-board//JP', 'BEGIN:VEVENT',
-      'UID:' + now + '-' + Math.random().toString(36).slice(2) + '@renraku-board', 'DTSTAMP:' + now,
-      'DTSTART;VALUE=DATE:' + ymd(day), 'DTEND;VALUE=DATE:' + dayAfter(day),
-      'SUMMARY:' + esc(x.title.slice(0, 200)), 'DESCRIPTION:' + esc((x.body ? x.body + '\n\n' : '') + '連絡ボード：' + boardUrl()),
-      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(x.title.slice(0, 200)), 'TRIGGER;RELATED=START:PT9H', 'END:VALARM',
-      'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
-    const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
-    const a = el('a', { href: url, download: 'task.ics' });
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
   async function shareOther(x) {
     const text = shareText(x);
@@ -451,15 +411,6 @@
     catch (e) { error = 'この端末では送れませんでした。'; }
     renderTasks();
   }
-  function sharePanel(x) {
-    const b = (label, onclick) => el('button', { class: 'btn sub', style: 'width:100%;margin-top:8px', onclick }, label);
-    return el('div', { style: 'margin-top:12px;padding-top:4px;border-top:1px solid #e5e7eb' },
-      b('📅 Googleカレンダーに追加', () => window.open(gcalUrl(x), '_blank', 'noopener')),
-      b('⏰ カレンダーに登録（当日の朝9時に通知）', () => saveIcs(x)),
-      b('📤 ほかのアプリに送る', () => shareOther(x)),
-      el('div', { class: 'hint' }, '「ほかのアプリに送る」から、Googleタスク・メモ・LINEなどに送れます（出てくるアプリはスマホによって違います）。期限がないときは今日の日付で入ります'));
-  }
-
   /* ---- 振るフォーム ---- */
   function openCompose(parent) {
     tCompose = { title: parent ? parent.title : '', body: parent ? parent.body : '', due: parent ? parent.due : '', to: [],
