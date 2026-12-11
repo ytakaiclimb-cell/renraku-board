@@ -34,7 +34,7 @@
     if (isAdmin) fixed.push('出した連絡');
     fixed.push('振られたタスク');
     if (isAdmin) fixed.push('振ったタスク');
-    if (isAdmin && myInfo && myInfo.role !== 'スタッフ' && myInfo.role !== '準社員') fixed.push('スタッフ');
+    if (isAdmin && myInfo && !['スタッフ', '社員', '準社員'].includes(myInfo.role)) fixed.push('スタッフ');
 
     const row = h => {
       const cb = el('input', { type: 'checkbox', style: 'width:24px;height:24px;flex:none;margin:0',

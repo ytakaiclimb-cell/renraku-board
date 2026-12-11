@@ -33,9 +33,10 @@
       { name: '佐藤', store: 'B店', role: '店長', admin: true },
       { name: '鈴木', store: 'A店', role: 'スタッフ', admin: false },
       { name: '関', store: 'A店', role: '準社員', admin: true },
+      { name: '森', store: 'A店', role: '社員', admin: true },
       { name: '田中', store: '本部', role: '本部', admin: true },
     ];
-    const lv = { '本部': 4, 'SV': 3, '店長': 2, '準社員': 1.5, 'スタッフ': 1 };
+    const lv = { '本部': 4, 'SV': 3, '店長': 2, '社員': 1.7, '準社員': 1.5, 'スタッフ': 1 };
     const rows = [
       { id: '1', group: '1', parent: '', from: '本部 田中', to: '山田', title: '年末の棚卸し準備', body: '各店の棚卸し日を決めて報告してください。', due: '2026-12-20', state: '対応中', report: '', created: '2026-12-08 10:00', updated: '12/8 10:00', canceled: false },
     ];

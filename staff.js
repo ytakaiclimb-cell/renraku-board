@@ -14,7 +14,7 @@
   let sBusy = false;
   let sShowOff = false;  // 在籍していない人も見る
 
-  const canUse = () => isAdmin && myInfo && myInfo.role !== 'スタッフ' && myInfo.role !== '準社員';
+  const canUse = () => isAdmin && myInfo && !['スタッフ', '社員', '準社員'].includes(myInfo.role);
 
   async function load() {
     if (!pin) { render(); return; }

@@ -257,7 +257,7 @@
      色の決まり：本部=紫 / SV=オレンジ / 店長=青 / スタッフ=緑 / 重要=赤 */
   :root { --bg: #f2f2f7; --card: #fff; --ink: #1c1c1e; --ink2: #6e6e73; --ink3: #8e8e93; --line: #e5e5ea;
           --blue: #007aff; --red: #ff3b30; --green: #34c759; --orange: #ff9500; --purple: #5e5ce6; --teal: #30b0c7;
-          --r-本部: #5e5ce6; --r-SV: #ff9500; --r-店長: #007aff; --r-準社員: #30b0c7; --r-スタッフ: #34c759; }
+          --r-本部: #5e5ce6; --r-SV: #ff9500; --r-店長: #007aff; --r-社員: #5856d6; --r-準社員: #30b0c7; --r-スタッフ: #34c759; }
   body { background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; letter-spacing: .01em; }
   /* 上：白くすりガラスの帯に、大きな見出し */
   .top { background: rgba(242,242,247,.86); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
@@ -302,7 +302,7 @@
   .card h2 { font-size: 18px; font-weight: 750; letter-spacing: -.005em; }
   .avatar { width: 36px; height: 36px; font-size: 11px; background: #8e8e93; }
   .avatar.r-本部 { background: var(--r-本部); } .avatar.r-SV { background: var(--r-SV); }
-  .avatar.r-店長 { background: var(--r-店長); } .avatar.r-スタッフ { background: var(--r-スタッフ); } .avatar.r-準社員 { background: var(--r-準社員); }
+  .avatar.r-店長 { background: var(--r-店長); } .avatar.r-スタッフ { background: var(--r-スタッフ); } .avatar.r-準社員 { background: var(--r-準社員); } .avatar.r-社員 { background: var(--r-社員); }
   .from .who2 { color: var(--ink2); } .from .who2 b { color: var(--ink); } .from .when { color: var(--ink3); }
   /* Notion風のやわらかいラベル */
   .badge { border-radius: 5px; padding: 2px 8px; font-weight: 600; }
@@ -471,6 +471,7 @@ if (!inGas && !useApi) {
     { name: '佐藤', store: 'B店', admin: true, role: '店長', area: [] },
     { name: '鈴木', store: 'A店', admin: false, role: 'スタッフ', area: [] },
     { name: '関', store: 'A店', admin: true, role: '準社員', area: [] },
+    { name: '森', store: 'A店', admin: true, role: '社員', area: [] },
     { name: '田中', store: '本部', admin: true, role: '本部', area: [], pin: true },
   ];
   const data = [
@@ -504,7 +505,7 @@ if (!inGas && !useApi) {
     : !/^\d{4}$/.test(x) ? setTimeout(() => fail(new Error('新しい暗証番号は4けたの数字にしてください。')), 200)
     : later({ token: 'sample-token', name: n });
   // スタッフ管理（見本）
-  const lv = { '本部': 4, 'SV': 3, '店長': 2, '準社員': 1.5, 'スタッフ': 1 };
+  const lv = { '本部': 4, 'SV': 3, '店長': 2, '社員': 1.7, '準社員': 1.5, 'スタッフ': 1 };
   const adminView = n => {
     const m = staff.find(s => s.name === n), stores = areaOf(m).concat(m.role === '本部' ? ['本部'] : []);
     const roles = Object.keys(lv).filter(r => m.role === '本部' || lv[r] < lv[m.role]);
@@ -1077,7 +1078,7 @@ function renderNotices() {
   const list = sortList(tab === 'past' ? past : tab === 'todo' ? todo : done);
   const todoOf = r => all.filter(n => !isDone(n) && !isPast(n) && (!r || pick(n, r))).length;
   // 差出人ごとのタイル（色：本部=紫 / SV=オレンジ / 店長=青 / その他=灰）
-  const tileColor = { '': '#3a3a3c', '!': 'var(--red)', '本部': 'var(--r-本部)', 'SV': 'var(--r-SV)', '店長': 'var(--r-店長)', '準社員': 'var(--r-準社員)', 'スタッフ': 'var(--r-スタッフ)' };
+  const tileColor = { '': '#3a3a3c', '!': 'var(--red)', '本部': 'var(--r-本部)', 'SV': 'var(--r-SV)', '店長': 'var(--r-店長)', '社員': 'var(--r-社員)', '準社員': 'var(--r-準社員)', 'スタッフ': 'var(--r-スタッフ)' };
   const chip = (r, label) => el('button', { class: 'tile' + (fromFilter === r ? ' on' : ''), style: '--c:' + (tileColor[r] || '#8e8e93'),
     onclick: () => { fromFilter = r; render(); } },
     el('span', { class: 'ic', 'aria-hidden': 'true' }, r === '!' ? '!' : r ? r.slice(0, 2) : '全'),
@@ -1172,9 +1173,12 @@ function renderCompose() {
   // 出せる範囲：管理者はどの店舗にも出せる。店舗を選ばなければ 本部＝全店／SV＝担当店舗／店長＝自分の店舗
   const myRole = myInfo && myInfo.role && myInfo.role !== 'スタッフ' ? myInfo.role : '';
   const junsha = myRole === '準社員';   // 準社員：自分の店のスタッフ全員にだけ出せる
-  const myArea = myRole === '店長' || junsha ? [myInfo.store] : (myInfo && myInfo.area) || storeList;
+  const shain = myRole === '社員';      // 社員：スタッフ全員あてを、自分の店とほかの店舗に出せる
+  const storeOnly = myRole === '店長' || shain;  // 自分の店がふだんの宛先で、「ほかの店舗」で広げる
+  const myArea = storeOnly || junsha ? [myInfo.store] : (myInfo && myInfo.area) || storeList;
   if (myRole !== '本部' && compose.audience === 'SV') compose.audience = '全員';
   if (junsha) { compose.audience = '全員'; compose.store = '全店'; }
+  if (shain) compose.audience = '全員';
   const sendStores = () => compose.store === '全店' ? (myRole !== '本部' ? myArea : Object.keys(counts || {}).filter(k => k !== '_sv'))
     : compose.store.split(/[、,，\s]+/).filter(Boolean);
   const sendStoreText = () => compose.store === '全店' && myRole !== '本部' ? myArea.join('、') : compose.store;
@@ -1273,8 +1277,8 @@ function renderCompose() {
   const preset = (label, on, act) => el('button', { class: on ? 'on' : '', disabled: busy, onclick: act }, label);
   const presetChips = !junsha && (groupBtns.length > 0 || myRole === '本部') && el('div', { class: 'chips' },
     myRole === '本部' && preset('SV全体', compose.audience === 'SV' && !picked.length, () => { compose.audience = 'SV'; setStores([]); }),
-    myRole !== '店長' && preset(myRole === 'SV' ? '担当店の店長' : '店長全体', compose.audience === '店長' && !picked.length, () => { compose.audience = '店長'; setStores([]); }),
-    myRole !== '店長' && preset(myRole === 'SV' ? '担当店のスタッフ全員' : '全店スタッフ', compose.audience === '全員' && !picked.length, () => { compose.audience = '全員'; setStores([]); }),
+    !storeOnly && preset(myRole === 'SV' ? '担当店の店長' : '店長全体', compose.audience === '店長' && !picked.length, () => { compose.audience = '店長'; setStores([]); }),
+    !storeOnly && preset(myRole === 'SV' ? '担当店のスタッフ全員' : '全店スタッフ', compose.audience === '全員' && !picked.length, () => { compose.audience = '全員'; setStores([]); }),
     groupBtns.map(g => preset(g.name + '（' + g.stores.length + '店）', sameSet(picked, g.stores), () => setStores(g.stores))));
   const storeChip = s => el('button', { class: picked.includes(s) ? 'on' : '', disabled: busy,
     onclick: () => setStores(picked.includes(s) ? picked.filter(x => x !== s) : [...picked, s]) }, s);
@@ -1282,14 +1286,14 @@ function renderCompose() {
     el('div', { class: 'chips' },
       el('button', { class: picked.length ? '' : 'on', disabled: busy, onclick: () => setStores([]) },
         myRole === '本部' ? '全店' : myRole === 'SV' ? '担当店すべて' : '自分の店だけ'),
-      (myRole !== '店長' || composeOther) && chipStores.map(storeChip),
+      (!storeOnly || composeOther) && chipStores.map(storeChip),
       myRole === '本部' && el('button', { class: 'add', disabled: busy, onclick: addShop }, '＋ 追加')),
     otherStores.length > 0 && el('button', { class: 'linkbtn', style: 'margin:10px 0 0', disabled: busy,
       onclick: () => { composeOther = !composeOther; render(); } },
       composeOther ? '▲ ほかの店舗をたたむ' : '▼ ほかの店舗も選ぶ（店舗にまたがる施策など）'),
     composeOther && otherStores.length > 0 && el('div', { class: 'chips', style: 'margin-top:8px' }, otherStores.map(storeChip)));
   // だれに出す？（管理者みんな選べる。「SVだけ」は本部だけ）
-  const audienceChips = !!myRole && !junsha && el('div', { class: 'chips' },
+  const audienceChips = !!myRole && !junsha && !shain && el('div', { class: 'chips' },
     [myRole === '本部' && ['SV', 'SVだけ'], ['店長', '店長だけ'], ['全員', 'スタッフ全員']].filter(Boolean).map(([v, label]) =>
       el('button', { class: compose.audience === v ? 'on' : '', disabled: busy, onclick: () => { compose.audience = v; render(); } }, label)));
   const n = headCount();
@@ -1352,7 +1356,8 @@ function renderCompose() {
       audienceChips && el('label', {}, 'だれに出す？'), audienceChips,
       junsha ? [el('label', {}, 'だれに出す？'), el('div', { class: 'hint', style: 'font-size:15px;color:inherit' }, myInfo.store + ' のスタッフ全員'),
         el('div', { class: 'hint' }, '準社員は、自分の店のスタッフ全員にだけ出せます')]
-      : [el('label', {}, 'どの店舗？'), storeChips, el('div', { class: 'hint' }, '複数選べます')],
+      : [shain && el('label', {}, 'だれに出す？'), shain && el('div', { class: 'hint', style: 'font-size:15px;color:inherit' }, 'スタッフ全員'),
+         el('label', {}, 'どの店舗？'), storeChips, el('div', { class: 'hint' }, '複数選べます')],
       outside.length > 0 && el('div', { class: 'hint', style: 'color:#b45309' }, '担当外の店舗（' + outside.join('、') + '）にも届きます'),
       reach,
       el('label', {}, '期限（なくてもOK）'), due,
@@ -1488,7 +1493,7 @@ function renderManage() {
     error && el('div', { class: 'msg' }, error),
     notice && el('div', { class: 'ok-msg' }, notice),
     el('button', { class: 'newbtn', onclick: () => { compose = emptyCompose(); go('compose'); } }, '＋ 連絡を出す'),
-    hasMine && !(myInfo && myInfo.role === '準社員') && el('div', { class: 'filters' },
+    hasMine && !(myInfo && ['社員', '準社員'].includes(myInfo.role)) && el('div', { class: 'filters' },
       el('button', { class: manageMine ? 'on' : '', onclick: () => { manageMine = true; render(); } }, '自分が出した連絡'),
       el('button', { class: manageMine ? '' : 'on', onclick: () => { manageMine = false; render(); } }, '担当店舗の連絡すべて')),
     pastCount > 0 && el('div', { class: 'tabs' },
