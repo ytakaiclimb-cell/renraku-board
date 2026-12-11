@@ -120,7 +120,9 @@
   const openCount = () => tData ? tData.mine.filter(t => t.state !== '完了').length : 0;
   const openTodos = () => tTodos ? tTodos.filter(t => !t.done).length : 0;
   // ToDoはだれでも使えるので、読めたらいつも出す
-  const showTab = () => tFor === me && (tData || tTodos);
+  // ToDoは「設定」で隠せる（振られたタスク・振ったタスクは隠せない）
+  const todoOn = () => !!tTodos && !(typeof hiddenItem === 'function' && hiddenItem('todo'));
+  const showTab = () => tFor === me && ((tData && (tData.mine.length || tData.canAssign)) || todoOn());
 
   /* ---- 今の画面の仕組みに「タスク」を足す ---- */
   const origRenderNav = renderNav, origRender = render, origGo = go, origRefresh = refresh, origLogout = logout;
@@ -128,7 +130,7 @@
   renderNav = function () {
     origRenderNav();
     if (!showTab()) return;
-    const n = openCount() + openTodos();
+    const n = openCount() + (todoOn() ? openTodos() : 0);
     nav.append(el('button', { class: view === 'tasks' ? 'on' : '', onclick: () => go('tasks') },
       'タスク', n ? el('span', { class: 'count' }, n) : null));
   };
@@ -207,13 +209,13 @@
     if (!tTab) tTab = tData && tData.mine.length ? 'mine' : 'todo';
     if (tTab === 'sent' && !canAssign) tTab = 'mine';
     if (tTab === 'mine' && !tData) tTab = 'todo';
-    if (tTab === 'todo' && !tTodos) tTab = 'mine';
+    if (tTab === 'todo' && !todoOn()) tTab = 'mine';
 
     const tab = (key, label, n) => el('button', { class: tTab === key ? 'on' : '', onclick: () => { tTab = key; tTodoEdit = ''; renderTasks(); } },
       label, n ? el('span', { class: 'count' }, n) : null);
     const tabs = el('div', { class: 'tabs' },
       tData && tab('mine', '振られた', openCount()),
-      tTodos && tab('todo', 'ToDo', openTodos()),
+      todoOn() && tab('todo', 'ToDo', openTodos()),
       canAssign && tab('sent', '振った'));
 
     show(
@@ -224,6 +226,7 @@
   }
 
   function mineList() {
+    if (!tData) return [el('div', { class: 'empty' }, '表示できるタスクはありません')];
     const list = tData.mine;
     const role = tData.me.role;
     return [

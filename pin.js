@@ -50,7 +50,7 @@
       error && el('div', { class: 'msg', style: 'margin:12px 0 0' }, error),
       el('button', { class: 'btn ok', style: 'width:100%;margin-top:14px', disabled: pinBusy, onclick: save },
         pinBusy ? '変えています…' : (hasPin ? '変える' : '決める')),
-      el('button', { class: 'linkbtn', style: 'width:100%;min-height:44px;margin-top:6px', onclick: () => go('notice') }, 'やめる')));
+      el('button', { class: 'linkbtn', style: 'width:100%;min-height:44px;margin-top:6px', onclick: () => go('settings') }, 'やめる')));
     const first = document.getElementById(hasPin ? 'pin-old' : 'pin-new');
     if (first && !error) setTimeout(() => first.focus(), 0);
   }
@@ -74,6 +74,6 @@
 
   renderWho = function () {
     origWho();
-    if (me) who.append(el('button', { class: 'linkbtn', onclick: () => go('pin') }, '暗証番号'));
+    if (me) who.append(el('button', { class: 'linkbtn', onclick: () => go('settings') }, '設定'));
   };
 })();

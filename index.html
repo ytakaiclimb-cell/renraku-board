@@ -888,11 +888,12 @@ function refresh() {
 /* ---- 画面切り替え ---- */
 function renderNav() {
   const todo = notices ? notices.filter(n => !isDone(n) && !isPast(n)).length : 0;
-  const item = (key, label, badge) => el('button', { class: view === key ? 'on' : '', onclick: () => go(key) },
+  const item = (key, label, badge) => el('button', { class: view === key ? 'on' : '', 'data-view': key, onclick: () => go(key) },
     label, badge ? el('span', { class: 'count' }, badge) : null);
   const items = [item('notice', '連絡', todo), item('handover', '申し送り'), item('manual', 'マニュアル')];
   if (isAdmin) items.splice(1, 0, item('manage', '出した連絡'));
-  nav.replaceChildren(...items);
+  // 自分で隠した項目（settings.js）は出さない
+  nav.replaceChildren(...items.filter(b => !(typeof hiddenItem === 'function' && hiddenItem(b.dataset.view))));
 }
 
 /** 画面を切り替える。手元にデータがあればすぐ表示し、古ければ裏で読み直す */
@@ -1593,5 +1594,6 @@ if (me) { loadCache(); go('notice'); } else showLogin();
 <script src="push.js"></script>
 <script src="pin.js"></script>
 <script src="staff.js"></script>
+<script src="settings.js"></script>
 </body>
 </html>
