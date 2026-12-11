@@ -5,7 +5,14 @@
  */
 self.PUSH_CONFIG = {
   // Firebase → プロジェクトの設定 → マイアプリ（ウェブ）の firebaseConfig をそのまま
-  firebase: null,
+  firebase: {
+    apiKey: 'AIzaSyArcKOFq2afqoxIpdBtZhsKfIQMiFeZkTk',
+    authDomain: 'renraku-board-fc157.firebaseapp.com',
+    projectId: 'renraku-board-fc157',
+    storageBucket: 'renraku-board-fc157.firebasestorage.app',
+    messagingSenderId: '747937319854',
+    appId: '1:747937319854:web:4ecdfa16a0f3b8eb12563f',
+  },
   // Firebase → プロジェクトの設定 → Cloud Messaging → ウェブプッシュ証明書 の「鍵ペア」
   vapidKey: '',
 };
