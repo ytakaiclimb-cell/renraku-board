@@ -8,6 +8,15 @@
 (function () {
   const UPDATES = [
     {
+      id: '2026-12-11-3',
+      title: '12/11 のアップデート（準社員）',
+      all: [],
+      admin: [
+        '役割に「準社員」を足しました。準社員は、自分の店のスタッフ全員にだけ連絡を出せます（店長あての連絡・ほかの店舗・スタッフ管理はできません）',
+        '「スタッフ」画面の「役割」で、準社員を選べます',
+      ],
+    },
+    {
       id: '2026-12-11-2',
       title: '12/11 のアップデート（追加）',
       all: [],
@@ -40,7 +49,9 @@
     },
   ];
   // その人に関係のある一番新しいお知らせ（スタッフには管理者向けだけのお知らせは出さない）
-  const forMe = u => u.all.length > 0 || (isAdmin && u.admin && u.admin.length > 0);
+  // 管理者向けの分を見せる人（準社員は除く）
+  const isMgr = () => isAdmin && !(myInfo && (myInfo.role === '準社員' || myInfo.role === 'スタッフ'));
+  const forMe = u => u.all.length > 0 || (isMgr() && u.admin && u.admin.length > 0);
   const latestFor = () => UPDATES.find(forMe) || UPDATES[0];
   const seenKey = () => 'seenUpdate:' + (me || '');
   let shownNow = false;     // この画面を開いている間に、もう出したか
@@ -68,10 +79,10 @@
         el('div', { class: 'meta', style: 'margin:0' }, 'アップデートのお知らせ'),
         el('h2', { style: 'margin:4px 0 8px;font-size:20px' }, u.title),
         u.all.length > 0 && [el('b', {}, 'みんな'), list(u.all)],
-        isAdmin && u.admin && u.admin.length && [el('b', { style: 'display:block;margin-top:14px' }, '管理者（本部・SV・店長）'), list(u.admin)],
-        isAdmin && u.all.length > 0 && el('a', { class: 'btn line', target: '_blank', rel: 'noopener', style: 'display:block;text-align:center;margin-top:16px',
+        isMgr() && u.admin && u.admin.length && [el('b', { style: 'display:block;margin-top:14px' }, '管理者（本部・SV・店長）'), list(u.admin)],
+        isMgr() && u.all.length > 0 && el('a', { class: 'btn line', target: '_blank', rel: 'noopener', style: 'display:block;text-align:center;margin-top:16px',
           href: 'https://line.me/R/share?text=' + encodeURIComponent(lineText(u)) }, 'LINEのグループに流す'),
-        isAdmin && u.all.length > 0 && el('div', { class: 'hint' }, 'LINEには「みんな」の分だけが入ります'),
+        isMgr() && u.all.length > 0 && el('div', { class: 'hint' }, 'LINEには「みんな」の分だけが入ります'),
         el('button', { class: 'btn main', style: 'width:100%;margin-top:12px', onclick: close }, '閉じる')));
     document.body.append(box);
   }

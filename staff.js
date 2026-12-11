@@ -14,7 +14,7 @@
   let sBusy = false;
   let sShowOff = false;  // 在籍していない人も見る
 
-  const canUse = () => isAdmin && myInfo && myInfo.role !== 'スタッフ';
+  const canUse = () => isAdmin && myInfo && myInfo.role !== 'スタッフ' && myInfo.role !== '準社員';
 
   async function load() {
     if (!pin) { render(); return; }
