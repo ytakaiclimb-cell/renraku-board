@@ -28,6 +28,7 @@
       { name: '山田', store: 'A店', role: 'SV', admin: true },
       { name: '佐藤', store: 'B店', role: '店長', admin: true },
       { name: '鈴木', store: 'A店', role: 'スタッフ', admin: false },
+      { name: '田中', store: '本部', role: '本部', admin: true },
     ];
     const lv = { '本部': 4, 'SV': 3, '店長': 2, 'スタッフ': 1 };
     const rows = [

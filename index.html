@@ -466,7 +466,7 @@ if (!inGas && !useApi) {
     { name: '山田', store: 'A店', admin: true, role: 'SV', area: ['A店', 'B店'] },
     { name: '佐藤', store: 'B店', admin: true, role: '店長', area: [] },
     { name: '鈴木', store: 'A店', admin: false, role: 'スタッフ', area: [] },
-    { name: '田中', store: '本部', admin: true, role: '本部', area: [] },
+    { name: '田中', store: '本部', admin: true, role: '本部', area: [], pin: true },
   ];
   const data = [
     { id: '4', date: '12/10', store: '全店', important: false, title: '大掃除の分担表を提出', body: '各店で分担を決めて提出してください。', due: '12/15', status: '', comment: '', from: '山田', fromRole: 'SV', audience: '全員' },
@@ -492,16 +492,16 @@ if (!inGas && !useApi) {
     for (const k in run) if (!k.startsWith('with')) p[k] = (...a) => { ok = f; fail = onFail; run[k](...a); };
     return p;
   };
-  run.getStaff = () => later(staff.map(s => Object.assign({ hasPin: s.name === '鈴木' }, s)));
+  run.getStaff = () => later(staff.map(s => Object.assign({ hasPin: s.name === '鈴木' || !!s.pin }, s)));
   run.login = (n, p) => n === '鈴木' && p !== '1234' ? setTimeout(() => fail(new Error('暗証番号がちがいます。（あと4回）')), 200)
     : later({ token: 'sample-token', name: n });
   const areaOf = m => m.role === '本部' ? shops : m.role === 'SV' ? m.area : [m.store];
   run.init = (n, v) => {
     const m = staff.find(s => s.name === n), area = areaOf(m);
     const view = area.includes(v) ? v : area[0];
-    later({ me: Object.assign({}, m, { area, view }), notices: data.filter(d => d.from !== n && (d.store === '全店' || d.store.split('、').includes(view))),
+    later({ me: Object.assign({}, m, { area, view, pinAuth: !!m.pin }), notices: data.filter(d => d.from !== n && (d.store === '全店' || d.store.split('、').includes(view))),
       handovers: ho, manuals: man, categories: cats, stores: shops,
-      counts: { 'A店': { '店長': 1, '全員': 12 }, 'B店': { '店長': 1, '全員': 10 } } });
+      counts: { 'A店': { '店長': 1, '全員': 12 }, 'B店': { '店長': 1, '全員': 10 }, _sv: [{ name: '山田', area: ['A店', 'B店'] }, { name: '高木', area: ['B店'] }] } });
   };
   run.getNotices = () => later(data);
   run.getManuals = () => later(man);
@@ -538,6 +538,7 @@ if (!inGas && !useApi) {
       { name: '小林', store: 'B店', state: '未', question: '', answer: '' }] }));
   run.getAllNotices = () => later(all());
   run.remindNotice = () => later({ people: 1, reached: 1 });
+  run.answerQuestion = () => later(all());
   run.registerPush = () => later(true);
   run.unregisterPush = () => later(true);
   run.editNotice = (n, p, id, x) => { Object.assign(data.find(d => d.id === id), x, { id }); later(all()); };
@@ -838,6 +839,7 @@ function refresh() {
       if (asked !== viewStore) return; // 読み込み中に店舗を切り替えたら、古い店舗の結果は捨てる
       applyMe(d.me);
       myInfo = d.me || null;
+      if (myInfo && myInfo.pinAuth && !pin) pin = PIN_BY_TOKEN;   // 自分の暗証番号で入った人は合言葉なし
       if (myInfo && myInfo.view) { viewStore = myInfo.view; localStorage.setItem(VIEW_KEY, viewStore); }
       notices = d.notices; handovers = d.handovers; manuals = d.manuals;
       if (d.categories) categories = d.categories;
@@ -952,7 +954,7 @@ function senderRole(n) {
 /** 宛先の文字：「全店のスタッフ全員」「A店、B店の店長」など */
 function toText(n) {
   const where = !n.store || n.store === '全店' ? '全店' : n.store;
-  return where + (n.audience === '店長' ? 'の店長' : 'のスタッフ全員');
+  return where + (n.audience === '店長' ? 'の店長' : n.audience === 'SV' ? 'のSV' : 'のスタッフ全員');
 }
 /** カードの頭：だれから → だれへ（丸いアイコン・日付） */
 function cardHead(n) {
@@ -1095,9 +1097,10 @@ function shrinkImage(file, max = 1600) {
 }
 
 /** 合言葉が違うと言われたら、入れ直してもらう */
+const PIN_BY_TOKEN = '(暗証番号で確認済み)';
 function handleAdminError(e) {
   const m = String(e && e.message || e);
-  if (m.includes('合言葉')) { pin = ''; localStorage.removeItem(PIN_KEY); }
+  if (m.includes('合言葉')) { pin = ''; localStorage.removeItem(PIN_KEY); if (myInfo) myInfo.pinAuth = false; }
   // サーバーからの日本語のメッセージはそのまま見せる
   return /[ぁ-んァ-ヶ一-龠]/.test(m) ? m : '送信できませんでした。もう一度押してください。（' + m.slice(0, 80) + '）';
 }
@@ -1139,10 +1142,18 @@ function renderCompose() {
   const myRole = myInfo && myInfo.role && myInfo.role !== 'スタッフ' ? myInfo.role : '';
   const myArea = (myInfo && myInfo.area) || storeList;
   if (myRole === '店長') { compose.audience = '全員'; compose.store = myInfo.store; }
-  const sendStores = () => compose.store === '全店' ? (myRole === 'SV' ? myArea : Object.keys(counts || {}))
+  if (myRole !== '本部' && compose.audience === 'SV') compose.audience = '全員';
+  const sendStores = () => compose.store === '全店' ? (myRole === 'SV' ? myArea : Object.keys(counts || {}).filter(k => k !== '_sv'))
     : compose.store.split(/[、,，\s]+/).filter(Boolean);
   const sendStoreText = () => compose.store === '全店' && myRole === 'SV' ? myArea.join('、') : compose.store;
-  const headCount = () => counts ? sendStores().reduce((t, st) => t + ((counts[st] || {})[compose.audience] || 0), 0) : null;
+  const headCount = () => {
+    if (!counts) return null;
+    if (compose.audience === 'SV') {
+      const ss = sendStores();
+      return (counts._sv || []).filter(v => v.name !== me && v.area.some(a => ss.includes(a))).length;
+    }
+    return sendStores().reduce((t, st) => t + ((counts[st] || {})[compose.audience] || 0), 0);
+  };
   const preview = el('div');
   const updatePreview = () => {
     preview.replaceChildren(el('div', { class: 'card' + (compose.important ? ' important' : '') },
@@ -1168,6 +1179,8 @@ function renderCompose() {
   const due = el('input', { type: 'date', onchange: bind('due') });
   due.value = compose.due;
   const important = el('input', { type: 'checkbox', onchange: bind('important', 'checked') });
+  const silent = el('input', { type: 'checkbox', onchange: e => { compose.silent = e.target.checked; render(); } });
+  silent.checked = !!compose.silent;
   important.checked = compose.important;
 
   // 画像：選ぶ → 縮める → ドライブに保存 → 本文のカーソル位置にリンクを入れる
@@ -1226,12 +1239,14 @@ function renderCompose() {
       myRole !== 'SV' && el('button', { class: 'add', disabled: busy, onclick: addShop }, '＋ 追加'));
   // だれに出す？（本部・SVだけ選べる）
   const audienceChips = (myRole === '本部' || myRole === 'SV') && el('div', { class: 'chips' },
-    [['店長', '店長だけ'], ['全員', 'スタッフ全員']].map(([v, label]) =>
+    [myRole === '本部' && ['SV', 'SVだけ'], ['店長', '店長だけ'], ['全員', 'スタッフ全員']].filter(Boolean).map(([v, label]) =>
       el('button', { class: compose.audience === v ? 'on' : '', disabled: busy, onclick: () => { compose.audience = v; render(); } }, label)));
   const n = headCount();
   const reach = n != null && el('div', { class: 'ok-msg', style: 'margin:12px 0 0;background:#e8f1fc;color:#123e70' },
-    el('b', {}, '届く人：'), sendStoreText() === '全店' ? '全店' : sendStoreText(), ' の', compose.audience === '店長' ? '店長 ' : 'スタッフ ', n + '名',
-    compose.audience === '店長' && el('div', { style: 'font-size:13px' }, '「店長だけ」の連絡は、スタッフの画面には出ません'));
+    el('b', {}, '届く人：'), sendStoreText() === '全店' ? '全店' : sendStoreText(), ' の',
+    { '店長': '店長 ', 'SV': '担当SV ' }[compose.audience] || 'スタッフ ', n + '名',
+    compose.audience === '店長' && el('div', { style: 'font-size:13px' }, '「店長だけ」の連絡は、スタッフの画面には出ません'),
+    compose.audience === 'SV' && el('div', { style: 'font-size:13px' }, '「SVだけ」の連絡は、店長・スタッフの画面には出ません'));
 
   // 返答のしかた：ふつうの連絡（理解しました）か、シフト募集（出れる／時間指定／出れない）
   const replyChips = el('div', { class: 'chips' },
@@ -1247,7 +1262,8 @@ function renderCompose() {
     if (!compose.title.trim()) { error = 'タイトルを書いてください。'; render(); return; }
     const cnt = headCount();
     if (!confirm(editing ? 'この内容に書き換えます。よろしいですか？'
-      : '「' + toText({ store: sendStoreText(), audience: compose.audience }) + '」' + (cnt != null ? '（' + cnt + '名）' : '') + 'に掲載します。よろしいですか？')) return;
+      : '「' + toText({ store: sendStoreText(), audience: compose.audience }) + '」' + (cnt != null ? '（' + cnt + '名）' : '') + 'に掲載します。'
+        + (compose.silent ? '\n（スマホには通知しません）' : '') + 'よろしいですか？')) return;
     busy = true; render();
     try {
       if (editing) {
@@ -1286,6 +1302,8 @@ function renderCompose() {
       reach,
       el('label', {}, '期限（なくてもOK）'), due,
       el('label', { class: 'check' }, important, '重要（赤い印を付ける）'),
+      !editing && el('label', { class: 'check' }, silent, '🔕 通知なしで出す（ミュート）'),
+      !editing && compose.silent && el('div', { class: 'hint' }, 'ボードには出ますが、スマホには知らせません。急ぎでない連絡や夜遅い時間に'),
       el('div', { class: 'actions' },
         el('button', { class: 'btn sub', disabled: busy, onclick: back }, 'もどる'),
         el('button', { class: 'btn ok', disabled: busy || uploading, onclick: submit },
@@ -1326,8 +1344,37 @@ function nameTags(list, red, extra) {
   return stores.flatMap(st => [el('div', { class: 'st' }, st || '店舗未設定'), tags(list.filter(r => r.store === st))]);
 }
 
+/** 質問1件と、その場で回答する欄 */
+let answerOpen = '', answerText = '';
+function answerBox(n, r) {
+  const key = n.id + '|' + r.name;
+  const box = el('div', { class: 'qline', style: 'margin:6px 0;padding:8px 10px;background:#fff4e5;border-radius:12px' },
+    el('div', {}, el('b', {}, r.name), '：' + (r.question || '（コメントなし）')));
+  if (answerOpen !== key) {
+    box.append(el('button', { class: 'linkbtn', style: 'margin-top:4px', onclick: () => { answerOpen = key; answerText = ''; render(); } }, '回答する'));
+    return box;
+  }
+  const ta = el('textarea', { placeholder: r.name + ' さんへの回答', oninput: e => { answerText = e.target.value; } });
+  ta.value = answerText;
+  const send = async () => {
+    if (busy || !answerText.trim()) return;
+    busy = true; render();
+    try {
+      allNotices = await call('answerQuestion', me, pin, n.id, r.name, answerText);
+      answerOpen = ''; answerText = '';
+      notice = r.name + ' さんに回答しました。'; error = ''; saveCache();
+    } catch (e) { error = handleAdminError(e); notice = ''; }
+    busy = false; render(); window.scrollTo(0, 0);
+  };
+  box.append(ta, el('div', { class: 'actions' },
+    el('button', { class: 'btn sub', disabled: busy, onclick: () => { answerOpen = ''; render(); } }, 'やめる'),
+    el('button', { class: 'btn main', disabled: busy, onclick: send }, busy ? '送信中…' : '回答する')));
+  setTimeout(() => ta.focus(), 0);
+  return box;
+}
+
 /** ふつうの連絡で、誰が読んだか・誰がまだか（名前で見る） */
-function readList(list) {
+function readList(list, n) {
   const who = s => list.filter(r => r.state === s);
   const ok = who('理解'), q = who('質問'), ans = who('回答済'), no = who('未');
   const total = list.length || 1;
@@ -1344,9 +1391,8 @@ function readList(list) {
       el('h3', { style: 'color:#b42318' }, 'まだ見ていない人（' + no.length + '名）'), nameTags(no, true)),
     q.length > 0 && el('div', { class: 'namegroup' },
       el('h3', { style: 'color:#8a5a00' }, '質問あり（まだ回答していない）'),
-      q.map(r => el('div', { class: 'qline', style: 'margin:4px 0;padding:6px 10px;background:#fdf6e3;border-radius:8px' },
-        el('b', {}, r.name), '：' + (r.question || '（コメントなし）'))),
-      el('div', { class: 'hint' }, '回答はスプレッドシートの「確認」シートの「回答」列に書きます')),
+      q.map(r => answerBox(n, r)),
+      el('div', { class: 'hint' }, '回答すると、質問した人のスマホに知らせます（スプレッドシートの「確認」シートにも書かれます）')),
     ans.length > 0 && el('div', { class: 'namegroup' },
       el('h3', { style: 'color:#1e40af' }, '回答済み（理解しました待ち）'), nameTags(ans)),
     ok.length > 0 && el('details', { class: 'namegroup', style: 'border:none;background:none;margin-bottom:0' },
@@ -1407,7 +1453,7 @@ function renderManage() {
       el('h2', {}, n.title),
       el('div', { class: 'snippet' }, n.body),
       n.replies && replyList(n.replies),
-      n.reads && readList(n.reads),
+      n.reads && readList(n.reads, n),
       remindButton(n),
       n.canEdit !== false && el('div', { class: 'actions' },
         el('button', { class: 'btn sub', disabled: busy, onclick: () => {
