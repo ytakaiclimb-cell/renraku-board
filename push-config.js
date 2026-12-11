@@ -14,5 +14,5 @@ self.PUSH_CONFIG = {
     appId: '1:747937319854:web:4ecdfa16a0f3b8eb12563f',
   },
   // Firebase → プロジェクトの設定 → Cloud Messaging → ウェブプッシュ証明書 の「鍵ペア」
-  vapidKey: '',
+  vapidKey: 'BEAHO-8meaKnWMaohxRWGLBUFj6rc0luMzvyuhBrRHnt9w80a3UaBrWzAz7HFF5DgUNRXx-0ztecoKLHtRdaAMg',
 };
