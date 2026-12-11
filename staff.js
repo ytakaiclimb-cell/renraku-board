@@ -80,6 +80,20 @@
     sBusy = false; render();
   }
 
+  /** 本人にLINEで送る文（仮の番号・入り方・番号の変え方） */
+  function pinText(r) {
+    const url = location.href.split('#')[0].split('?')[0];
+    return [r.name + ' さん', '', '連絡ボードの仮の暗証番号です。', '暗証番号：' + r.pin, '',
+      '【入り方】', '1. 下のアドレスを開く', '2. 店舗と自分の名前を選ぶ', '3. 上の暗証番号を入れて入る', '',
+      '入ったら、右上の「設定」→「暗証番号を変える」で自分だけの番号に変えてください。', '', url].join('\n');
+  }
+
+  async function copyPin(r) {
+    try { await navigator.clipboard.writeText(pinText(r)); notice = 'コピーしました。LINEなどに貼り付けて、本人に送ってください。'; }
+    catch (e) { error = 'コピーできませんでした。番号をメモして伝えてください。'; }
+    render();
+  }
+
   /** 最後に使った日（今日・昨日・M/D） */
   function seenText(t) {
     if (!t) return '';
@@ -118,7 +132,10 @@
           ? el('div', { style: 'margin-top:8px;padding:12px;border-radius:12px;background:#fef9c3;text-align:center' },
               el('div', { class: 'meta' }, p.name + ' さんの仮の暗証番号'),
               el('div', { style: 'font-size:36px;font-weight:800;letter-spacing:10px;margin:4px 0' }, sIssued.pin),
-              el('div', { class: 'meta' }, 'メモして本人に直接伝えてください。この番号は、とじると二度と表示されません。本人には、入ったあと右上の「設定」→「暗証番号を変える」から自分の番号に変えてもらってください。'))
+              el('div', { class: 'meta' }, 'この番号は、とじると二度と表示されません。本人には、入ったあと右上の「設定」→「暗証番号を変える」から自分の番号に変えてもらってください。'),
+              el('a', { class: 'btn line', target: '_blank', rel: 'noopener', href: 'https://line.me/R/share?text=' + encodeURIComponent(pinText(sIssued)) }, 'LINEで本人に送る'),
+              el('button', { class: 'linkbtn', style: 'width:100%;min-height:44px', onclick: () => copyPin(sIssued) }, '文をコピーする（メールなどで送るとき）'),
+              el('div', { class: 'hint', style: 'text-align:left' }, '送り先は本人だけにしてください（グループには送らない）。入り方とボードのアドレスも一緒に入ります。'))
           : el('div', {},
               el('div', { class: 'meta', style: 'margin:4px 0 8px' }, p.hasPin ? '設定されています（番号はだれにも見えません）。忘れたときは、仮の番号を発行し直します。' : 'まだありません。発行すると、この番号を知っている本人だけが入れるようになります。'),
               el('button', { class: 'btn main', style: 'width:100%', disabled: sBusy, onclick: () => issue(p.name) },
