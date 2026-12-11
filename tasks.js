@@ -34,6 +34,7 @@
       { name: '鈴木', store: 'A店', role: 'スタッフ', admin: false },
       { name: '関', store: 'A店', role: '準社員', admin: true },
       { name: '森', store: 'A店', role: '社員', admin: true },
+      { name: '木村', store: 'C店', role: 'スタッフ', admin: false },
       { name: '田中', store: '本部', role: '本部', admin: true },
     ];
     const lv = { '本部': 4, 'SV': 3, '店長': 2, '社員': 1.7, '準社員': 1.5, 'スタッフ': 1 };
@@ -429,6 +430,15 @@
     const f = tCompose;
     const people = tData.people || [];
     const stores = [...new Set(people.map(p => p.store))];
+    // 担当店舗（本部は全店）の人はいつも出す。それ以外の店舗は「ほかの店舗も選ぶ」で開く
+    const role = myInfo && myInfo.role;
+    const myArea = role === '本部' ? stores : [...new Set([].concat(myInfo && myInfo.area || [], myInfo && myInfo.store ? [myInfo.store] : []))];
+    const inArea = stores.filter(st => myArea.includes(st)).sort((x, y) => myArea.indexOf(x) - myArea.indexOf(y));
+    const outArea = stores.filter(st => !myArea.includes(st));
+    if (people.some(p => f.to.includes(p.name) && outArea.includes(p.store))) f.other = true;
+    const storeBlock = st => el('div', {},
+      el('div', { class: 'cat', style: 'margin:10px 0 0' }, st || '店舗未設定'),
+      people.filter(p => p.store === st).map(box));
     const title = el('input', { type: 'text', maxlength: '100', placeholder: '（例）年末の棚卸し日を決めて報告', oninput: e => { f.title = e.target.value; } });
     title.value = f.title;
     const body = el('textarea', { maxlength: '2000', placeholder: 'やってほしいこと・やり方・報告してほしいこと', oninput: e => { f.body = e.target.value; } });
@@ -459,10 +469,13 @@
         el('label', {}, '内容'), body,
         el('label', {}, '期限（なくてもOK）'), due,
         el('label', {}, '振る相手'),
-        people.length ? stores.map(st => el('div', {},
-          el('div', { class: 'cat', style: 'margin:10px 0 0' }, st || '店舗未設定'),
-          people.filter(p => p.store === st).map(box)))
-          : el('div', { class: 'hint' }, '振れる相手がいません（従業員シートの「役割」を確認してください）'),
+        people.length ? [
+          ...inArea.map(storeBlock),
+          outArea.length > 0 && el('button', { class: 'linkbtn', style: 'margin:12px 0 0', disabled: busy,
+            onclick: () => { f.other = !f.other; renderTasks(); } },
+            f.other ? '▲ ほかの店舗をたたむ' : '▼ ほかの店舗も選ぶ（' + outArea.length + '店舗）'),
+          ...(f.other ? outArea.map(storeBlock) : []),
+        ] : el('div', { class: 'hint' }, '振れる相手がいません（従業員シートの「役割」を確認してください）'),
         el('div', { class: 'hint' }, '選んだ人と、あなたにだけ表示されます'),
         el('div', { class: 'actions' },
           el('button', { class: 'btn sub', disabled: busy, onclick: () => { tCompose = null; error = ''; renderTasks(); } }, 'もどる'),
