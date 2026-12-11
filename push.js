@@ -48,8 +48,15 @@
     }
     if (!firebase.apps.length) firebase.initializeApp(C.firebase);
     messaging = firebase.messaging();
-    // 画面を開いている間に届いたら、通知の代わりに中身を読み直す
-    messaging.onMessage(() => { refresh().then(() => softRender()).catch(() => {}); });
+    // 画面を開いている間に届いたときも、通知欄に出して、中身を読み直す
+    messaging.onMessage(async payload => {
+      try {
+        const n = (payload && payload.notification) || {};
+        const reg = await navigator.serviceWorker.getRegistration('firebase-messaging-sw.js') || await navigator.serviceWorker.ready;
+        if (reg && n.title) reg.showNotification(n.title, { body: n.body || '', icon: n.icon || 'icons/icon-192.png', tag: n.tag || 'renraku' });
+      } catch (e) { /* 出せなくても読み直しはする */ }
+      refresh().then(() => softRender()).catch(() => {});
+    });
     return messaging;
   }
   async function getToken() {
@@ -95,6 +102,8 @@
   /** 1日1回、宛先が変わっていないか確かめて登録し直す */
   async function recheck() {
     if (sample || !me || !isOn()) return;
+    // 開くたびに受け取りの準備をする（画面を開いている間の通知は、ここで受け取って通知欄に出す）
+    try { await navigator.serviceWorker.register('firebase-messaging-sw.js'); await getMessaging(); } catch (e) { /* 何もしない */ }
     const today = new Date().toDateString();
     if (localStorage.getItem(PUSH_CHECK_KEY) === today) return;
     try {
