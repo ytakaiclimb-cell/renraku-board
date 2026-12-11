@@ -959,7 +959,9 @@ function toText(n) {
 /** カードの頭：だれから → だれへ（丸いアイコン・日付） */
 function cardHead(n) {
   const role = senderRole(n);
-  const name = n.from ? n.from + (role ? '（' + role + '）' : '') : (role || n.category || '連絡');
+  // 出した人の名前は、管理者（本部・SV・店長）にだけ見せる。スタッフには役割だけ
+  const seeName = isAdmin && !(myInfo && myInfo.role === 'スタッフ');
+  const name = n.from && seeName ? n.from + (role ? '（' + role + '）' : '') : (role ? role + 'から' : n.category || '連絡');
   return el('div', { class: 'from' },
     el('span', { class: 'avatar r-' + role, 'aria-hidden': 'true' }, role || (n.category || '連絡').slice(0, 2)),
     el('div', { class: 'who2' }, el('b', {}, name), ' → ', toText(n),
