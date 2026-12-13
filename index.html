@@ -388,6 +388,7 @@ let query = '';               // マニュアル検索
 let busy = false;
 let error = '';
 let notice = '';              // 完了メッセージ
+let posted = null;            // いま掲載した連絡（LINEで知らせる文に使う）
 const ADMIN_KEY = 'renraku_board_admin', PIN_KEY = 'renraku_board_pin';
 let isAdmin = localStorage.getItem(ADMIN_KEY) === '1';
 let pin = localStorage.getItem(PIN_KEY) || '';
@@ -1088,7 +1089,7 @@ function renderNotices() {
     error && el('div', { class: 'msg' }, error),
     notice && el('div', { class: 'ok-msg' }, notice,
       el('a', { class: 'btn line', target: '_blank', rel: 'noopener',
-        href: 'https://line.me/R/share?text=' + encodeURIComponent('連絡ボードに新しい連絡があります\n' + location.href.split('#')[0]) },
+        href: 'https://line.me/R/share?text=' + encodeURIComponent(lineNoticeText()) },
         'LINEで知らせる')),
     (roles.length > 1 || hasImp) && el('div', { class: 'filters tiles' }, chip('', 'すべて'), hasImp && chip('!', '重要'),
       roles.length > 1 && roles.map(r => chip(r, r === 'その他' ? r : r + 'から'))),
@@ -1126,6 +1127,17 @@ function shrinkImage(file, max = 1600) {
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('画像を読み込めませんでした。')); };
     img.src = url;
   });
+}
+
+/** 「LINEで知らせる」の文（いま掲載した連絡のタイトル・重要・期限も入れる） */
+function lineNoticeText() {
+  const url = location.href.split('#')[0];
+  if (!posted || !String(posted.title || '').trim()) return '連絡ボードに新しい連絡があります\n' + url;
+  const m = String(posted.due || '').match(/^\d{4}-(\d{2})-(\d{2})$/);
+  const due = m ? '（期限 ' + Number(m[1]) + '/' + Number(m[2]) + '）' : '';
+  return '連絡ボードに新しい連絡があります\n' +
+    (posted.important ? '【重要】' : '') + (posted.reply === SHIFT ? '【シフト募集】' : '') + String(posted.title).trim() + due + '\n' +
+    (posted.reply === SHIFT ? '出れるかどうか、ボードで返事をお願いします\n' : '確認したら「理解しました」を押してください\n') + url;
 }
 
 /** 合言葉が違うと言われたら、入れ直してもらう */
@@ -1329,7 +1341,9 @@ function renderCompose() {
         go('manage', true);
         return;
       }
+      const sent = { title: compose.title, important: compose.important, due: compose.due, reply: compose.reply };
       notices = await call('postNotice', me, pin, compose, viewStore);
+      posted = sent;
       allNotices = null; saveCache();
       compose = emptyCompose(); tab = 'todo';
       notice = '掲載しました。LINEでみんなに知らせましょう。';
