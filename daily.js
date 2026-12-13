@@ -1,0 +1,312 @@
+/*
+ * 連絡ボード 毎日のやること（日常タスク）
+ *
+ * 店ごとのチェック表。やった人が押すと「済 名前 時刻」が付き、朝4時に全部が未チェックに戻る。
+ * 店長・社員・準社員（とSV・本部）は、自分の店の項目の内容・優先度を書き換えたり、足したり外したりできる。
+ * 管理者は、前の日に誰が何をやったかも見られる。
+ * サーバー側は コード.gs の dailyApi（「日常タスク」「日常記録」シート）。
+ */
+(function () {
+  const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
+  const CATS = ['掃除', '店舗メンテナンス', 'セット準備', 'その他', '最優先'];
+  let dData = null;        // { store, today, date, canEdit, items:[{id,prio,text,cat,ask,active}], done:{id:{name,at}} }
+  let dLoading = null;
+  let dLoaded = 0;
+  let dFor = '';           // 誰・どの店の分を読んだか
+  let dEdit = false;       // 書き換えの画面か
+  let dEditId = '';        // 開いている項目のID（'new' は足すとき）
+  let dDate = '';          // 管理者が見ている日（空なら今日）
+  const sample = !inGas && !useApi;
+
+  /* ---- 見本モード ---- */
+  const mock = sample && (() => {
+    const base = [
+      [0, '受付、店長指示、電話応対、インスト', '最優先'], [1, 'ビギナー接客\n※常連さん、スクール生への接客は〇分まで', '最優先'],
+      [2, 'レンタルシューズ片す', '掃除'], [3, '受付（カウンター、カルトン、POS乾拭き）', '掃除'], [4, '物販（乾拭き）', '掃除'],
+      [5, '水道掃除', '掃除'], [14, 'テープ直し', '店舗メンテナンス'], [16, '商品在庫補充', '店舗メンテナンス'],
+      [24, 'ビス、ボルト仕分け', 'セット準備'], [101, 'インスタ投稿', 'その他', true],
+    ];
+    const items = {};
+    const done = { 'A店|2026-12-12': {} };
+    const today = '2026-12-13';
+    let seq = 1;
+    const list = (who, store, date, canEdit) => {
+      if (!items[store]) items[store] = base.map(b => ({ id: 'd' + seq++, prio: b[0], text: b[1], cat: b[2], ask: !!b[3], active: true }));
+      if (store === 'A店' && !Object.keys(done['A店|2026-12-12']).length) {
+        done['A店|2026-12-12'][items[store][2].id] = { name: '鈴木', at: '18:40' };
+        done['A店|2026-12-12'][items[store][3].id] = { name: '佐藤', at: '19:05' };
+      }
+      return { store, today, date, canEdit, done: Object.assign({}, done[store + '|' + date] || {}),
+        items: items[store].filter(x => x.active || canEdit).sort((a, b) => a.prio - b.prio).map(x => Object.assign({}, x)) };
+    };
+    return (who, p, action, d) => {
+      const m = (window.__sampleStaff || []).find(s => s.name === who) || { role: who === '鈴木' ? 'スタッフ' : '店長', store: 'A店', area: [] };
+      const store = d.view || 'A店';
+      const canEdit = m.role !== 'スタッフ' && !!p;
+      const key = store + '|' + today;
+      if (action === 'check') {
+        done[key] = done[key] || {};
+        if (d.done) done[key][d.id] = { name: who, at: '今' }; else delete done[key][d.id];
+      } else if (action === 'save') {
+        if (!canEdit) return Promise.reject(new Error('合言葉が違うか、管理者として登録されていません。'));
+        const it = d.item;
+        if (it.id) Object.assign(items[store].find(x => x.id === it.id), it, { prio: Number(it.prio) || 0 });
+        else items[store].push(Object.assign({ active: true }, it, { id: 'd' + seq++, prio: Number(it.prio) || 0 }));
+      }
+      const isMgr = m.role !== 'スタッフ';
+      const date = isMgr && d.date ? d.date : today;
+      return new Promise(r => setTimeout(() => r(JSON.parse(JSON.stringify(list(who, store, date, canEdit)))), 120));
+    };
+  })();
+
+  function api(action, data) {
+    const d = Object.assign({ view: viewStore }, data || {});
+    const p = isAdmin ? pin : '';
+    return mock ? mock(me, p, action, d) : call('daily', me, p, action, d);
+  }
+
+  /* ---- 読む ---- */
+  function load(force) {
+    if (!me) return Promise.resolve();
+    if (dLoading) return dLoading;
+    const key = me + '|' + viewStore;
+    if (dFor !== key) { dData = null; dEdit = false; dEditId = ''; dDate = ''; }
+    if (!force && dData && Date.now() - dLoaded < 60000) return Promise.resolve();
+    dLoading = api('list', { date: dDate })
+      .then(d => {
+        if (key !== me + '|' + viewStore) return;
+        dData = d; dFor = key; dLoaded = Date.now();
+        if (!d.canEdit) { dEdit = false; dEditId = ''; }
+        renderNav();
+        if (view === 'daily' && !busy) renderDaily();
+      })
+      .catch(e => { if (view === 'daily') { error = handleAdminError(e); renderDaily(); } })
+      .finally(() => { dLoading = null; });
+    return dLoading;
+  }
+
+  const isToday = () => dData && dData.date === dData.today;
+  const checkable = () => dData ? dData.items.filter(x => x.active && x.cat !== '最優先' && !x.ask) : [];
+  const leftCount = () => isToday() ? checkable().filter(x => !dData.done[x.id]).length : 0;
+
+  /* ---- 下のメニューに「やること」を足す ---- */
+  const origRenderNav = renderNav, origRender = render, origGo = go, origRefresh = refresh, origLogout = logout;
+
+  renderNav = function () {
+    origRenderNav();
+    if (!me) return;
+    const n = leftCount();
+    const btn = el('button', { class: view === 'daily' ? 'on' : '', 'data-view': 'daily', onclick: () => go('daily') },
+      'やること', n ? el('span', { class: 'count' }, n) : null);
+    // 「連絡」のすぐ右に置く（いちばん使うので）
+    const first = nav.firstElementChild;
+    if (first && first.nextSibling) nav.insertBefore(btn, first.nextSibling); else nav.append(btn);
+  };
+
+  render = function () {
+    if (view === 'daily') { renderNav(); renderDaily(); return; }
+    origRender();
+  };
+
+  go = async function (next, keepNotice) {
+    if (next !== 'daily') return origGo(next, keepNotice);
+    view = 'daily'; error = '';
+    if (!keepNotice) notice = '';
+    renderWho(); renderNav();
+    window.scrollTo(0, 0);
+    if (dData && dFor === me + '|' + viewStore) renderDaily(); else loading();
+    await load(true);
+  };
+
+  refresh = function () {
+    load(false);
+    return origRefresh();
+  };
+
+  logout = function () {
+    dData = null; dFor = ''; dEdit = false; dEditId = ''; dDate = '';
+    return origLogout();
+  };
+
+  /* ---- 部品 ---- */
+  function dayText(s) {
+    const d = new Date(s + 'T00:00:00');
+    return isNaN(d) ? s : (d.getMonth() + 1) + '/' + d.getDate() + '(' + WEEK[d.getDay()] + ')';
+  }
+  function bar(done, total) {
+    const pct = total ? Math.round(done / total * 100) : 0;
+    return el('div', { style: 'height:8px;border-radius:4px;background:#e5e7eb;margin:8px 0 2px;overflow:hidden' },
+      el('div', { style: 'height:100%;width:' + pct + '%;background:#16a34a' }));
+  }
+  const catClass = c => ({ '掃除': 'blue', '店舗メンテナンス': 'yellow', 'セット準備': 'green' })[c] || 'gray';
+
+  async function act(action, data, okMsg) {
+    if (busy) return false;
+    busy = true; renderDaily();
+    try {
+      dData = await api(action, data);
+      dLoaded = Date.now();
+      error = ''; notice = okMsg || '';
+      busy = false; renderNav(); renderDaily();
+      return true;
+    } catch (e) { error = handleAdminError(e); }
+    busy = false; renderDaily();
+    return false;
+  }
+
+  /** チェックは押した瞬間に画面へ出し、送信は裏で行う（失敗したら元に戻す） */
+  async function toggle(it, on) {
+    const prev = dData.done[it.id];
+    if (on) dData.done[it.id] = { name: me, at: '今' }; else delete dData.done[it.id];
+    error = ''; notice = '';
+    renderNav(); renderDaily();
+    try {
+      const fresh = await api('check', { id: it.id, done: on });
+      // 送っているあいだに別の項目を押していたら、その分は残す
+      dData = fresh; dLoaded = Date.now();
+    } catch (e) {
+      if (prev) dData.done[it.id] = prev; else delete dData.done[it.id];
+      error = handleAdminError(e);
+    }
+    renderNav();
+    if (view === 'daily' && !busy) renderDaily();
+  }
+
+  /* ---- 画面 ---- */
+  function renderDaily() {
+    if (!dData) {
+      show(error && el('div', { class: 'msg' }, error), el('div', { class: 'loading' }, '読み込み中…'));
+      return;
+    }
+    if (dEdit && dData.canEdit) { renderEdit(); return; }
+    const today = isToday();
+    const items = dData.items.filter(x => x.active);
+    const top = items.filter(x => x.cat === '最優先');
+    const list = items.filter(x => x.cat !== '最優先' && !x.ask);
+    const ask = items.filter(x => x.cat !== '最優先' && x.ask);
+    const doneN = list.filter(x => dData.done[x.id]).length;
+    const mgr = isAdmin && myInfo && myInfo.role && myInfo.role !== 'スタッフ';
+
+    show(
+      error && el('div', { class: 'msg' }, error),
+      notice && el('div', { class: 'ok-msg' }, notice),
+      el('div', { class: 'card' },
+        el('div', { class: 'meta' },
+          el('span', { class: 'badge ' + (today ? 'blue' : 'gray') }, today ? '今日' : '過去の記録'),
+          el('span', {}, dayText(dData.date)),
+          el('span', {}, dData.store)),
+        el('h2', { style: 'margin:4px 0 0' }, today ? '毎日のやること' : dayText(dData.date) + ' にやったこと'),
+        el('div', { style: 'font-size:14px;margin-top:6px' }, el('b', {}, doneN + ' / ' + list.length), ' 済み'),
+        bar(doneN, list.length),
+        today
+          ? el('div', { class: 'hint' }, 'やったら押してください。上から順に（番号が小さいほど先に）。朝4時に全部もどります')
+          : el('div', { class: 'hint' }, '見るだけです。チェックは今日の分だけできます'),
+        mgr && el('div', { class: 'actions', style: 'flex-wrap:wrap' },
+          el('label', { style: 'display:flex;gap:6px;align-items:center;font-size:14px;margin:0' }, '日付',
+            dateInput()),
+          !today && el('button', { class: 'btn sub', onclick: () => { dDate = ''; reload(); } }, '今日にもどる'),
+          today && el('button', { class: 'btn sub', onclick: startEdit }, '項目を書き換える'))),
+      top.length > 0 && el('div', { class: 'card', style: 'background:#fff7ed;border:1px solid #fed7aa' },
+        el('b', {}, 'いつも、いちばん先に'),
+        el('ul', { style: 'margin:6px 0 0;padding-left:20px;line-height:1.6' },
+          top.map(x => el('li', { style: 'white-space:pre-wrap' }, x.text)))),
+      ...(list.length ? list.map(x => row(x, today)) : [el('div', { class: 'empty' }, 'まだ項目がありません')]),
+      ask.length > 0 && el('h3', { style: 'margin:18px 4px 6px;font-size:15px' }, '店長に聞いてからやること'),
+      ...ask.map(x => row(x, today)));
+  }
+
+  function dateInput() {
+    const i = el('input', { type: 'date', max: dData.today, style: 'font-size:14px;padding:4px 6px',
+      onchange: e => { dDate = e.target.value && e.target.value !== dData.today ? e.target.value : ''; reload(); } });
+    i.value = dData.date;
+    return i;
+  }
+  function reload() { dData = Object.assign({}, dData, { date: dDate || dData.today }); loading(); load(true); }
+
+  function row(x, today) {
+    const d = dData.done[x.id];
+    const cb = el('input', { type: 'checkbox', disabled: !today, style: 'width:26px;height:26px;flex:none;margin:0',
+      onchange: e => toggle(x, e.target.checked) });
+    cb.checked = !!d;
+    return el('label', { class: 'card', style: 'display:flex;gap:12px;align-items:flex-start;padding:12px 14px;cursor:' + (today ? 'pointer' : 'default') + (d ? ';background:#f6fef8' : '') },
+      cb,
+      el('div', { style: 'flex:1;min-width:0' },
+        el('div', { style: 'font-size:16px;font-weight:600;white-space:pre-wrap;word-break:break-word' + (d ? ';color:#6b7280' : '') }, x.text),
+        el('div', { class: 'meta', style: 'margin:6px 0 0' },
+          el('span', { class: 'badge ' + catClass(x.cat) }, x.cat || 'その他'),
+          d && el('span', { class: 'badge green' }, '済 ' + d.name + (d.at ? ' ' + d.at : '')))));
+  }
+
+  /* ---- 書き換え（店長・社員・準社員・SV・本部） ---- */
+  function startEdit() {
+    if (!pin) { renderPinForm(); return; }
+    // 合言葉を入れてから来たときは、書き換えられるか読み直して確かめる
+    if (!dData.canEdit) { dEdit = true; loading(); load(true).then(() => { if (!dData || !dData.canEdit) { dEdit = false; error = error || 'この店舗の項目は書き換えられません。'; renderDaily(); } }); return; }
+    dEdit = true; dEditId = ''; error = ''; notice = '';
+    renderDaily();
+  }
+
+  function renderEdit() {
+    const all = dData.items.slice().sort((a, b) => a.prio - b.prio);
+    const on = all.filter(x => x.active), off = all.filter(x => !x.active);
+    const next = (all.reduce((m, x) => x.prio < 100 ? Math.max(m, x.prio) : m, 0) || 0) + 1;
+    show(
+      error && el('div', { class: 'msg' }, error),
+      notice && el('div', { class: 'ok-msg' }, notice),
+      el('div', { class: 'card' },
+        el('h2', { style: 'margin:0' }, dData.store + ' の項目を書き換える'),
+        el('div', { class: 'hint' }, '優先度は小さい数字ほど上に出ます。外した項目はスタッフに出ません（いつでも戻せます）。この店だけが変わります'),
+        el('div', { class: 'actions' },
+          el('button', { class: 'btn main', onclick: () => { dEdit = false; dEditId = ''; error = ''; renderDaily(); } }, '書き換えを終わる'))),
+      dEditId === 'new'
+        ? form({ prio: next, text: '', cat: '掃除', ask: false, active: true })
+        : el('button', { class: 'btn sub', style: 'width:100%;margin-bottom:10px', onclick: () => { dEditId = 'new'; error = ''; renderDaily(); } }, '＋ 項目を足す'),
+      ...on.map(x => dEditId === x.id ? form(x) : editRow(x)),
+      off.length > 0 && el('h3', { style: 'margin:18px 4px 6px;font-size:15px' }, '外している項目'),
+      ...off.map(x => dEditId === x.id ? form(x) : editRow(x)));
+  }
+
+  function editRow(x) {
+    return el('div', { class: 'card', style: 'display:flex;gap:12px;align-items:center;padding:12px 14px;cursor:pointer' + (x.active ? '' : ';opacity:.6'),
+      onclick: () => { dEditId = x.id; error = ''; renderDaily(); } },
+      el('span', { class: 'badge gray', style: 'min-width:34px;text-align:center' }, String(x.prio)),
+      el('div', { style: 'flex:1;min-width:0' },
+        el('div', { style: 'font-weight:600;white-space:pre-wrap;word-break:break-word' }, x.text),
+        el('div', { class: 'meta', style: 'margin:4px 0 0' },
+          el('span', { class: 'badge ' + catClass(x.cat) }, x.cat || 'その他'),
+          x.ask && el('span', { class: 'badge yellow' }, '店長に聞いてから'),
+          !x.active && el('span', { class: 'badge red' }, '外している'))),
+      el('span', { class: 'linkbtn' }, '編集'));
+  }
+
+  function form(x) {
+    const f = { id: x.id || '', prio: x.prio, text: x.text, cat: x.cat || 'その他', ask: !!x.ask, active: x.active !== false };
+    const prio = el('input', { type: 'number', min: '0', max: '999', inputmode: 'numeric', style: 'width:100px', oninput: e => { f.prio = e.target.value; } });
+    prio.value = f.prio;
+    const text = el('textarea', { rows: '3', maxlength: '300', oninput: e => { f.text = e.target.value; } });
+    text.value = f.text;
+    const cats = CATS.concat(dData.items.map(i => i.cat).filter(c => c && CATS.indexOf(c) < 0)).filter((c, i, a) => a.indexOf(c) === i);
+    const cat = el('select', { onchange: e => { f.cat = e.target.value; } }, cats.map(c => el('option', { value: c, selected: c === f.cat }, c)));
+    const ask = el('input', { type: 'checkbox', style: 'width:22px;height:22px', onchange: e => { f.ask = e.target.checked; } });
+    ask.checked = f.ask;
+    setTimeout(() => text.focus(), 0);
+    const save = async active => {
+      if (!String(f.text).trim()) { error = '内容を書いてください。'; renderDaily(); return; }
+      if (await act('save', { item: Object.assign({}, f, { active }) },
+        !f.id ? '足しました。' : active === false ? '外しました。' : active && !x.active ? '戻しました。' : '保存しました。')) dEditId = '';
+      renderDaily();
+    };
+    return el('div', { class: 'card form' },
+      el('label', { style: 'margin-top:0' }, '優先度（小さいほど上）'), prio,
+      el('label', {}, '内容'), text,
+      el('label', {}, '分類'), cat,
+      el('div', { class: 'hint' }, '「最優先」にすると、チェックではなく上の「いつも、いちばん先に」に出ます'),
+      el('label', { style: 'display:flex;gap:8px;align-items:center' }, ask, '店長に聞いてからやる（下に分けて出す）'),
+      el('div', { class: 'actions', style: 'flex-wrap:wrap' },
+        f.id && (f.active
+          ? el('button', { class: 'btn del', disabled: busy, onclick: () => { if (confirm('「' + f.text.split('\n')[0] + '」を外しますか？\nスタッフの画面に出なくなります（あとで戻せます）。')) save(false); } }, '外す')
+          : el('button', { class: 'btn sub', disabled: busy, onclick: () => save(true) }, '戻す')),
+        el('button', { class: 'btn sub', disabled: busy, onclick: () => { dEditId = ''; error = ''; renderDaily(); } }, 'もどる'),
+        el('button', { class: 'btn main', disabled: busy, onclick: () => save(f.active) }, busy ? '保存中…' : (f.id ? '保存' : '足す'))));
+  }
+})();
