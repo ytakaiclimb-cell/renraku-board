@@ -627,7 +627,7 @@ if (!inGas && !useApi) {
     const view = area.includes(v) ? v : area[0];
     later({ me: Object.assign({}, m, { area, view, pinAuth: !!m.pin || n === '鈴木' }), notices: data.filter(d => d.from !== n && (d.store === '全店' || d.store.split('、').includes(view))),
       handovers: ho, manuals: man, categories: cats, stores: shops, groups: [{ name: '関東', stores: ['A店', 'B店'] }, { name: '千葉', stores: ['A店'] }],
-      counts: { 'A店': { '店長': 1, '全員': 12 }, 'B店': { '店長': 1, '全員': 10 }, 'C店': { '店長': 1, '全員': 8 }, _sv: [{ name: '山田', area: ['A店', 'B店'] }, { name: '高木', area: ['B店'] }] } });
+      counts: { 'A店': { '店長': 1, '全員': 12 }, 'B店': { '店長': 1, '全員': 10 }, 'C店': { '店長': 1, '全員': 8 }, _sv: [{ name: '山田', store: 'A店', area: ['A店', 'B店'] }, { name: '高木', store: '本部', area: ['B店'] }] } });
   };
   run.getNotices = () => later(data);
   run.getManuals = () => later(man);
@@ -1296,7 +1296,11 @@ function renderCompose() {
       const ss = sendStores();
       return (counts._sv || []).filter(v => v.name !== me && v.area.some(a => ss.includes(a))).length;
     }
-    return sendStores().reduce((t, st) => t + ((counts[st] || {})[compose.audience] || 0), 0);
+    const ss = sendStores();
+    const base = ss.reduce((t, st) => t + ((counts[st] || {})[compose.audience] || 0), 0);
+    if (compose.audience !== '全員') return base;
+    // スタッフ全員あては、その店を担当しているSVにも届く（SV自身の店が入っていれば、もう数えてある）
+    return base + (counts._sv || []).filter(v => v.name !== me && v.store && !ss.includes(v.store) && v.area.some(a => ss.includes(a))).length;
   };
   const preview = el('div');
   const updatePreview = () => {
@@ -1720,13 +1724,13 @@ function renderManuals() {
 if (me) { loadCache(); go('notice'); } else showLogin();
 </script>
 <!-- 画面のファイルを変えて本番に出すときは、下の ?v= の数字を全部そろえて新しくする（スマホに古いファイルが残らないように） -->
-<script src="tasks.js?v=2026121404"></script>
-<script src="daily.js?v=2026121404"></script>
-<script src="push-config.js?v=2026121404"></script>
-<script src="push.js?v=2026121404"></script>
-<script src="pin.js?v=2026121404"></script>
-<script src="staff.js?v=2026121404"></script>
-<script src="settings.js?v=2026121404"></script>
-<script src="updates.js?v=2026121404"></script>
+<script src="tasks.js?v=2026121405"></script>
+<script src="daily.js?v=2026121405"></script>
+<script src="push-config.js?v=2026121405"></script>
+<script src="push.js?v=2026121405"></script>
+<script src="pin.js?v=2026121405"></script>
+<script src="staff.js?v=2026121405"></script>
+<script src="settings.js?v=2026121405"></script>
+<script src="updates.js?v=2026121405"></script>
 </body>
 </html>
