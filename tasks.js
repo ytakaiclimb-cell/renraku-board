@@ -95,11 +95,25 @@
     return mock ? mock(me, p, action, data || {}) : call('taskApi', me, p, action, data || {});
   }
 
+  /* ---- このスマホに覚えておき、開いたらすぐ出す（そのあと新しくする） ---- */
+  const saveKey = () => 'renraku_tasks_' + me;
+  function saveLocal() {
+    if (mock || tFor !== me) return;
+    try { localStorage.setItem(saveKey(), JSON.stringify({ d: tData, todos: tTodos })); } catch (e) { /* 入らなければ諦める */ }
+  }
+  function restoreLocal() {
+    if (mock || !me || tFor === me) return;
+    try {
+      const v = JSON.parse(localStorage.getItem(saveKey()) || 'null');
+      if (v && (v.d || v.todos)) { tData = v.d || null; tTodos = v.todos || null; tFor = me; tLoaded = 0; }
+    } catch (e) { /* 壊れていたら使わない */ }
+  }
+
   /* ---- 読む ---- */
   function loadTasks(force) {
     if (!me) return Promise.resolve();
     if (tLoading) return tLoading;
-    if (tFor !== me) { tData = null; tTodos = null; tCompose = null; tTab = ''; }
+    if (tFor !== me) { tData = null; tTodos = null; tCompose = null; tTab = ''; restoreLocal(); }
     if (!force && (tData || tTodos) && Date.now() - tLoaded < 60000) return Promise.resolve();
     const who = me;
     // ToDo（コード.gs）と振られたタスク（タスク.gs）を一緒に読む。片方が失敗しても、もう片方は出す
@@ -108,13 +122,13 @@
       .then(d => { if (who === me) { tFor = who; tData = d; if (d && d.pinError && isAdmin) { pin = ''; localStorage.removeItem(PIN_KEY); } } })
       .catch(e => { if (view === 'tasks' && !tTodos) error = handleAdminError(e); });
     tLoading = Promise.all([todo, task])
-      .then(() => { if (who === me) { tFor = who; tLoaded = Date.now(); renderNav(); if (view === 'tasks' && !busy) renderTasks(); } })
+      .then(() => { if (who === me) { tFor = who; tLoaded = Date.now(); saveLocal(); renderNav(); if (view === 'tasks' && !busy) renderTasks(); } })
       .finally(() => { tLoading = null; });
     return tLoading;
   }
 
   function setData(d) {
-    tData = d; tLoaded = Date.now();
+    tData = d; tLoaded = Date.now(); saveLocal();
     if (d && d.pinError && isAdmin) { pin = ''; localStorage.removeItem(PIN_KEY); }
     renderNav();
     if (view === 'tasks' && !busy) renderTasks();
@@ -149,6 +163,7 @@
     if (!keepNotice) notice = '';
     renderWho(); renderNav();
     window.scrollTo(0, 0);
+    restoreLocal();
     if (tData) renderTasks(); else loading();
     await loadTasks(true);
   };
@@ -159,6 +174,7 @@
   };
 
   logout = function () {
+    try { localStorage.removeItem(saveKey()); } catch (e) {}
     tData = null; tTodos = null; tCompose = null; tTab = '';
     return origLogout();
   };
@@ -326,7 +342,7 @@
     if (busy) return false;
     busy = true; renderTasks();
     try {
-      tTodos = await todoApi(action, data);
+      tTodos = await todoApi(action, data); saveLocal();
       error = ''; notice = okMsg || '';
       busy = false; renderNav(); renderTasks();
       return true;

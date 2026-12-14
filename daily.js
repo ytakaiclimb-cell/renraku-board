@@ -59,6 +59,31 @@
     };
   })();
 
+  /* ---- このスマホに今日の分を覚えておき、開いたらすぐ出す（そのあと新しくする） ---- */
+  // 店ごとに覚える。開いた直後（見ている店舗がまだ決まらないとき）は、前に見た店の分を出す
+  const saveKey = store => 'renraku_daily_' + me + '|' + store;
+  const lastKey = () => 'renraku_daily_' + me + '|';
+  function localToday() {
+    const d = new Date(Date.now() - 4 * 3600e3); // 朝4時で日が変わる
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function saveLocal() {
+    if (sample || !dData || dData.date !== dData.today || dFor !== me + '|' + viewStore || !dData.store) return;
+    try {
+      localStorage.setItem(saveKey(dData.store), JSON.stringify(dData));
+      localStorage.setItem(lastKey(), dData.store);
+    } catch (e) { /* 入らなければ諦める */ }
+  }
+  function restoreLocal() {
+    const key = me + '|' + viewStore;
+    if (sample || (dData && dFor === key)) return;
+    try {
+      const store = viewStore || localStorage.getItem(lastKey()) || '';
+      const d = store && JSON.parse(localStorage.getItem(saveKey(store)) || 'null');
+      if (d && d.today === localToday() && d.date === d.today) { dData = d; dFor = key; dLoaded = 0; }
+    } catch (e) { /* 壊れていたら使わない */ }
+  }
+
   function api(action, data) {
     const d = Object.assign({ view: viewStore }, data || {});
     const p = isAdmin ? pin : '';
@@ -71,11 +96,13 @@
     if (dLoading) return dLoading;
     const key = me + '|' + viewStore;
     if (dFor !== key) { dData = null; dEdit = false; dEditId = ''; dDate = ''; }
+    restoreLocal();
     if (!force && dData && Date.now() - dLoaded < 60000) return Promise.resolve();
     dLoading = api('list', { date: dDate })
       .then(d => {
         if (key !== me + '|' + viewStore) return;
         dData = d; dFor = key; dLoaded = Date.now();
+        saveLocal();
         if (!d.canEdit) { dEdit = false; dEditId = ''; }
         renderNav();
         if (view === 'daily' && !busy) renderDaily();
@@ -114,6 +141,7 @@
     if (!keepNotice) notice = '';
     renderWho(); renderNav();
     window.scrollTo(0, 0);
+    restoreLocal();
     if (dData && dFor === me + '|' + viewStore) renderDaily(); else loading();
     await load(true);
   };
@@ -125,6 +153,7 @@
 
   logout = function () {
     dData = null; dFor = ''; dEdit = false; dEditId = ''; dDate = '';
+    try { Object.keys(localStorage).filter(k => k.indexOf('renraku_daily_' + me + '|') === 0).forEach(k => localStorage.removeItem(k)); } catch (e) {}
     return origLogout();
   };
 
@@ -146,6 +175,7 @@
     try {
       dData = await api(action, data);
       dLoaded = Date.now();
+      saveLocal();
       error = ''; notice = okMsg || '';
       busy = false; renderNav(); renderDaily();
       return true;
@@ -163,7 +193,7 @@
     try {
       const fresh = await api('check', { id: it.id, done: on });
       // 送っているあいだに別の項目を押していたら、その分は残す
-      dData = fresh; dLoaded = Date.now();
+      dData = fresh; dLoaded = Date.now(); saveLocal();
     } catch (e) {
       if (prev) dData.done[it.id] = prev; else delete dData.done[it.id];
       error = handleAdminError(e);
