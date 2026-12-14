@@ -1,0 +1,400 @@
+/*
+ * 連絡ボード LINE取込（サーバー側・Apps Script）
+ *
+ * LINEグループで「タスク：〜」と書かれた発言を、「タスク」シートに1行足す。
+ *
+ * ■ 入れ方
+ *   1. このファイルを、連絡ボードの Apps Script に新しいファイルとして貼る（名前：LINE取込）
+ *   2. 今ある doPost(e) の「中の一番上」に、次の1行だけ足す：
+ *        if (e && e.parameter && e.parameter.line === '1') return lineWebhook_(e);
+ *   3. スクリプト プロパティに次の値を入れる（コードには書かない）
+ *        LINE_CHANNEL_ACCESS_TOKEN … LINEのチャネルアクセストークン（長期）
+ *        LINE_WEBHOOK_KEY          … lineMakeKey() を1回実行すると自動で入る
+ *      ほかに使えるもの（なくても動く）
+ *        LINE_REPLY      … off にすると、登録できたときの返信をしない（失敗の知らせだけ返す）
+ *        SPREADSHEET_ID  … スクリプトがスプレッドシートに付いていない場合だけ入れる
+ *
+ * ■ 守り（Apps Script はLINEの署名ヘッダーを読めないため、代わりに3つ重ねる）
+ *   1. 合言葉：Webhook URL の key が LINE_WEBHOOK_KEY と同じときだけ受ける
+ *   2. 許可したグループだけ：「LINEグループ」シートの「使う」に ○ を付けたグループの発言だけ拾う
+ *   3. 発言者の確認：LINEに「このグループにこの人がいるか」を問い合わせ、いなければ捨てる
+ *
+ * ■ 書き方の例（「タスク：」は全角でも半角でもよい）
+ *   タスク：トイレの紙を補充 担当：鈴木 期限：12/20
+ *   タスク：年末の棚卸し準備
+ *   担当：@鈴木 @佐藤
+ *   期限：明日
+ *   内容：各店の棚卸し日を決めて報告
+ */
+
+const LINE_API = 'https://api.line.me/v2/bot';
+const LINE_TZ = 'Asia/Tokyo';
+const LINE_TASK_SHEET = 'タスク';
+const LINE_GROUP_SHEET = 'LINEグループ';
+const LINE_PEOPLE_SHEET = 'LINE名簿';
+
+/* 「タスク」シートの見出しの呼び名（今の見出しに合わせて自動で探す） */
+const LINE_TASK_COLS = {
+  id: ['ID', 'ＩＤ', 'タスクID', '番号'],
+  group: ['グループ', 'まとめ', 'グループID'],
+  parent: ['親', '親ID', '親タスク'],
+  from: ['振った人', '依頼者', '依頼した人', '差出人', '送った人'],
+  to: ['担当', '担当者', '宛先', '振られた人'],
+  title: ['タイトル', '件名', '題名'],
+  body: ['内容', '本文', '詳細'],
+  due: ['期限', '締切', 'しめきり', '締め切り'],
+  state: ['状態', 'ステータス'],
+  report: ['報告', '完了報告'],
+  created: ['作成', '作成日', '作成日時', '登録日時', '振った日', '振った日時'],
+  updated: ['更新', '更新日', '更新日時'],
+  canceled: ['取消', '取り消し', 'キャンセル', '取消し'],
+  line: ['LINEグループ', 'LINE'],
+};
+
+/* ================= 受け口 ================= */
+
+function lineWebhook_(e) {
+  const ok = ContentService.createTextOutput('OK');
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const key = props.getProperty('LINE_WEBHOOK_KEY');
+    if (!key || e.parameter.key !== key) return ok;            // 合言葉ちがい：何もしない
+    const body = JSON.parse((e.postData && e.postData.contents) || '{}');
+    (body.events || []).forEach(ev => {
+      try { lineHandleEvent_(ev); } catch (err) { console.error('LINE取込 失敗', err && err.stack || err); }
+    });
+  } catch (err) {
+    console.error('LINE取込 失敗', err && err.stack || err);
+  }
+  return ok;
+}
+
+function lineHandleEvent_(ev) {
+  // 同じ通知が2回届いても1回だけ処理する
+  if (ev.webhookEventId) {
+    const cache = CacheService.getScriptCache();
+    const ck = 'lineev_' + ev.webhookEventId;
+    if (cache.get(ck)) return;
+    cache.put(ck, '1', 21600);
+  }
+  const src = ev.source || {};
+  if (src.type !== 'group' || !src.groupId) return;            // グループ以外（1対1など）は使わない
+
+  if (ev.type === 'join') {
+    const g = lineGroupInfo_(src.groupId, true);
+    if (!g.allowed) lineReply_(ev.replyToken, 'このグループはまだ連絡ボードにつながっていません。管理者が「' + LINE_GROUP_SHEET + '」シートの「使う」に ○ を付けると、「タスク：〜」の発言を登録します。');
+    return;
+  }
+  if (ev.type === 'leave') { lineMarkLeft_(src.groupId); return; }
+  if (ev.type !== 'message' || !ev.message || ev.message.type !== 'text') return;
+
+  const text = String(ev.message.text || '');
+  if (!/^\s*タスク\s*[：:]/.test(text)) return;                  // 「タスク：」で始まらない発言は拾わない
+
+  const g = lineGroupInfo_(src.groupId, true);
+  if (!g.allowed) return;                                        // 許可していないグループ
+
+  // 発言者がそのグループに本当にいるか、LINEに確かめる（名前もここで取る）
+  const who = linePerson_(src.groupId, src.userId);
+  if (!who) return;
+
+  const parsed = lineParseTask_(lineResolveMentions_(ev.message, src.groupId));
+  if (parsed.error) { lineReply_(ev.replyToken, parsed.error); return; }
+
+  const res = lineAddTask_(parsed, who, g);
+  if (res.error) { lineReply_(ev.replyToken, res.error); return; }
+  const off = String(PropertiesService.getScriptProperties().getProperty('LINE_REPLY') || '').toLowerCase() === 'off';
+  if (!off) {
+    const bits = [];
+    if (parsed.to.length) bits.push('担当 ' + parsed.to.join('・'));
+    if (parsed.due) bits.push('期限 ' + Utilities.formatDate(lineToDate_(parsed.due), LINE_TZ, 'M/d'));
+    lineReply_(ev.replyToken, '登録しました：' + parsed.title + (bits.length ? '（' + bits.join('・') + '）' : ''));
+  }
+}
+
+/* ================= 発言を読む ================= */
+
+/* @メンションを「@ボードの名前」に置きかえる（名前に空白があっても1人として扱うため） */
+function lineResolveMentions_(msg, groupId) {
+  let text = String(msg.text || '');
+  const ms = (msg.mention && msg.mention.mentionees) || [];
+  ms.slice().sort((a, b) => b.index - a.index).forEach(m => {
+    let rep = '';
+    if (!m.isSelf && m.type !== 'all' && m.userId) {
+      const p = linePerson_(groupId, m.userId);
+      if (p) rep = '@' + p.name.replace(/[\s　]+/g, '');
+    }
+    if (m.isSelf) rep = '';
+    if (rep || m.isSelf) text = text.slice(0, m.index) + rep + text.slice(m.index + m.length);
+  });
+  return text;
+}
+
+/* 「タスク：〜」を {title, body, to[], due, dueText} に分ける */
+function lineParseTask_(raw) {
+  const text = String(raw).replace(/\r/g, '');
+  const m = text.match(/^\s*タスク\s*[：:]\s*([\s\S]*)$/);
+  if (!m) return { error: '「タスク：」で始めてください。' };
+  const LBL = '(?:担当|期限|内容|詳細)\\s*[：:]';
+  let to = [], due = '', dueText = '';
+  const bodyLines = [];
+  let inBody = false;
+  const lines = m[1].split('\n');
+  const rest = [];
+  lines.forEach((line, i) => {
+    if (inBody) { bodyLines.push(line); return; }
+    let l = line;
+    const bm = l.match(/(?:^|[\s　])(?:内容|詳細)\s*[：:]\s*(.*)$/);
+    if (bm) { bodyLines.push(bm[1]); l = l.slice(0, bm.index); inBody = true; }
+    l = l.replace(new RegExp('(?:^|[\\s　])担当\\s*[：:]\\s*(.*?)(?=[\\s　]*' + LBL + '|$)', 'g'), (_, v) => {
+      v.split(/[、,，・\s　]+/).map(s => s.replace(/^[@＠]/, '').replace(/(さん|くん|ちゃん|様)$/, '').trim())
+        .filter(Boolean).forEach(n => { if (to.indexOf(n) < 0) to.push(n); });
+      return ' ';
+    });
+    l = l.replace(new RegExp('(?:^|[\\s　])期限\\s*[：:]\\s*(.*?)(?=[\\s　]*' + LBL + '|$)', 'g'), (_, v) => {
+      dueText = v.trim(); return ' ';
+    });
+    rest.push(l.trim());
+  });
+  let title = rest.shift() || '';
+  const extra = rest.filter(Boolean);
+  let body = extra.concat(bodyLines).join('\n').trim();
+  if (!title) {
+    const bl = body.split('\n');
+    title = (bl.shift() || '').trim();
+    body = bl.join('\n').trim();
+  }
+  if (!title) return { error: 'タスクの中身がありません。\n例）タスク：〇〇をする 担当：鈴木 期限：12/20' };
+  if (dueText) {
+    due = lineParseDue_(dueText);
+    if (!due) body = (body ? body + '\n' : '') + '期限：' + dueText;   // 読めない期限は内容に残す
+  }
+  return { title: title.slice(0, 100), body, to, due, dueText };
+}
+
+/* 期限を yyyy-MM-dd にする。読めなければ '' */
+function lineParseDue_(s, now) {
+  now = now || new Date();
+  s = String(s).replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[（(][^）)]*[）)]/g, '').replace(/まで(に)?$/, '').trim();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const fmt = d => Utilities.formatDate(d, LINE_TZ, 'yyyy-MM-dd');
+  const add = n => { const d = new Date(today); d.setDate(d.getDate() + n); return fmt(d); };
+  if (/^(今日|本日)/.test(s)) return add(0);
+  if (/^明日/.test(s)) return add(1);
+  if (/^(明後日|あさって)/.test(s)) return add(2);
+  let m = s.match(/^(\d{4})[-\/年.](\d{1,2})[-\/月.](\d{1,2})日?/);
+  if (m) return lineValidDate_(+m[1], +m[2], +m[3]);
+  m = s.match(/^(\d{1,2})[\/月.](\d{1,2})日?/);
+  if (m) {
+    let y = today.getFullYear();
+    const d = new Date(y, +m[1] - 1, +m[2]);
+    if (d < new Date(today.getTime() - 60 * 864e5)) y++;          // 2か月以上前の日付なら来年のこと
+    return lineValidDate_(y, +m[1], +m[2]);
+  }
+  return '';
+}
+
+function lineValidDate_(y, mo, d) {
+  const dt = new Date(y, mo - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return '';
+  return Utilities.formatDate(dt, LINE_TZ, 'yyyy-MM-dd');
+}
+
+function lineToDate_(ymd) { const p = ymd.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+
+/* ================= シートに書く ================= */
+
+function lineSS_() {
+  const id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
+}
+
+/* 見出しから列の位置を探す（1始まり） */
+function lineTaskColumns_(sh) {
+  const head = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0]
+    .map(h => String(h).replace(/[\s　]/g, ''));
+  const used = {}, col = {};
+  const keys = ['line'].concat(Object.keys(LINE_TASK_COLS).filter(k => k !== 'line'));
+  [true, false].forEach(exact => keys.forEach(k => {
+    if (col[k]) return;
+    for (let i = 0; i < head.length; i++) {
+      if (used[i] || !head[i]) continue;
+      const hit = LINE_TASK_COLS[k].some(a => exact ? head[i] === a : head[i].indexOf(a) === 0);
+      if (hit) { col[k] = i + 1; used[i] = true; return; }
+    }
+  }));
+  return { head, col, width: head.length };
+}
+
+function lineAddTask_(p, who, g) {
+  const ss = lineSS_();
+  const sh = ss.getSheetByName(LINE_TASK_SHEET);
+  if (!sh) return { error: '「' + LINE_TASK_SHEET + '」シートが見つからず、登録できませんでした。' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const { col, width } = lineTaskColumns_(sh);
+    if (!col.title || !col.state) return { error: '「タスク」シートの見出し（タイトル・状態）が見つからず、登録できませんでした。' };
+    const last = sh.getLastRow();
+    const ids = (col.id && last > 1) ? sh.getRange(2, col.id, last - 1, 1).getValues().map(r => String(r[0])) : [];
+    const nextId = lineNextId_(ids);
+    const now = new Date();
+    const created = Utilities.formatDate(now, LINE_TZ, 'yyyy-MM-dd HH:mm');
+    const updated = Utilities.formatDate(now, LINE_TZ, 'M/d HH:mm');
+    const where = g.name || g.id;
+    let body = p.body;
+    if (!col.line) body = (body ? body + '\n' : '') + '［LINE：' + where + '］';
+    const tos = p.to.length ? p.to : [''];
+    const firstId = nextId(0);
+    const rows = tos.map((to, i) => {
+      const r = new Array(width).fill('');
+      const set = (k, v) => { if (col[k]) r[col[k] - 1] = v; };
+      set('id', nextId(i));
+      set('group', firstId);
+      set('from', who.name);
+      set('to', to);
+      set('title', p.title);
+      set('body', body);
+      set('due', p.due);
+      set('state', '未着手');
+      set('created', created);
+      set('updated', updated);
+      set('line', where);
+      return r;
+    });
+    sh.getRange(last + 1, 1, rows.length, width).setValues(rows);
+    return { ok: true, id: firstId };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* 今のIDの形（数字だけ／T0012 など）に合わせて次のIDを作る */
+function lineNextId_(ids) {
+  let max = 0, prefix = '', pad = 0;
+  ids.forEach(s => {
+    const m = String(s).match(/^(.*?)(\d+)$/);
+    if (m && +m[2] >= max) { max = +m[2]; prefix = m[1]; pad = m[2].length; }
+  });
+  return i => {
+    const n = String(max + 1 + i);
+    return prefix + (n.length < pad ? '0'.repeat(pad - n.length) + n : n);
+  };
+}
+
+/* ================= グループと名簿 ================= */
+
+function lineSheet_(name, head) {
+  const ss = lineSS_();
+  let sh = ss.getSheetByName(name);
+  if (!sh) { sh = ss.insertSheet(name); sh.appendRow(head); sh.setFrozenRows(1); }
+  return sh;
+}
+
+/* グループを「LINEグループ」シートで探す。なければ足す（使う は空＝まだ許可しない） */
+function lineGroupInfo_(groupId, addIfMissing) {
+  const sh = lineSheet_(LINE_GROUP_SHEET, ['グループID', 'グループ名', '使う', '追加した日', 'メモ']);
+  const v = sh.getDataRange().getValues();
+  for (let i = 1; i < v.length; i++) {
+    if (String(v[i][0]) === groupId) {
+      return { id: groupId, name: String(v[i][1] || ''), allowed: /^(○|◯|〇|はい|true|TRUE|使う)$/.test(String(v[i][2]).trim()) };
+    }
+  }
+  if (!addIfMissing) return { id: groupId, name: '', allowed: false };
+  let name = '';
+  const s = lineGet_('/group/' + groupId + '/summary');
+  if (s && s.groupName) name = s.groupName;
+  sh.appendRow([groupId, name, '', Utilities.formatDate(new Date(), LINE_TZ, 'yyyy-MM-dd HH:mm'), '']);
+  return { id: groupId, name, allowed: false };
+}
+
+function lineMarkLeft_(groupId) {
+  const sh = lineSheet_(LINE_GROUP_SHEET, ['グループID', 'グループ名', '使う', '追加した日', 'メモ']);
+  const v = sh.getDataRange().getValues();
+  for (let i = 1; i < v.length; i++) {
+    if (String(v[i][0]) === groupId) {
+      sh.getRange(i + 1, 5).setValue('ボットが退出（' + Utilities.formatDate(new Date(), LINE_TZ, 'M/d') + '）');
+      return;
+    }
+  }
+}
+
+/* 発言者の名前。「LINE名簿」の「ボードの名前」があればそれ、なければLINEの名前。
+   グループにいない人なら null */
+function linePerson_(groupId, userId) {
+  if (!userId) return null;
+  const prof = lineGet_('/group/' + groupId + '/member/' + userId + '/profile');
+  if (!prof || !prof.displayName) return null;
+  const sh = lineSheet_(LINE_PEOPLE_SHEET, ['LINEのユーザーID', 'LINEの名前', 'ボードの名前', '最初に見た日']);
+  const v = sh.getDataRange().getValues();
+  for (let i = 1; i < v.length; i++) {
+    if (String(v[i][0]) === userId) {
+      if (String(v[i][1]) !== prof.displayName) sh.getRange(i + 1, 2).setValue(prof.displayName);
+      return { id: userId, name: String(v[i][2] || '').trim() || prof.displayName };
+    }
+  }
+  sh.appendRow([userId, prof.displayName, '', Utilities.formatDate(new Date(), LINE_TZ, 'yyyy-MM-dd HH:mm')]);
+  return { id: userId, name: prof.displayName };
+}
+
+/* ================= LINEとのやり取り ================= */
+
+function lineToken_() {
+  const t = PropertiesService.getScriptProperties().getProperty('LINE_CHANNEL_ACCESS_TOKEN');
+  if (!t) throw new Error('LINE_CHANNEL_ACCESS_TOKEN が入っていません');
+  return t;
+}
+
+function lineGet_(path) {
+  const res = UrlFetchApp.fetch(LINE_API + path, {
+    headers: { Authorization: 'Bearer ' + lineToken_() }, muteHttpExceptions: true,
+  });
+  if (res.getResponseCode() !== 200) return null;
+  return JSON.parse(res.getContentText());
+}
+
+/* 返信（応答メッセージ）。月の無料通数には数えられない */
+function lineReply_(replyToken, text) {
+  if (!replyToken) return;
+  UrlFetchApp.fetch(LINE_API + '/message/reply', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + lineToken_() },
+    payload: JSON.stringify({ replyToken, messages: [{ type: 'text', text: String(text).slice(0, 1000) }] }),
+  });
+}
+
+/* ================= 準備・確認用（エディタから手で実行する） ================= */
+
+/* 合言葉を作ってスクリプト プロパティに入れ、Webhook URL の後ろに付ける部分を表示する */
+function lineMakeKey() {
+  const props = PropertiesService.getScriptProperties();
+  let key = props.getProperty('LINE_WEBHOOK_KEY');
+  if (!key) { key = Utilities.getUuid().replace(/-/g, ''); props.setProperty('LINE_WEBHOOK_KEY', key); }
+  console.log('Webhook URL は、今のウェブアプリのURL（…/exec）の後ろに次を付けたもの：\n?line=1&key=' + key);
+}
+
+/* 読むだけ：「タスク」シートの見出しがどの列に当たるかを表示する（何も書き換えない） */
+function lineCheckColumns() {
+  const sh = lineSS_().getSheetByName(LINE_TASK_SHEET);
+  if (!sh) { console.log('「' + LINE_TASK_SHEET + '」シートがありません'); return; }
+  const { head, col } = lineTaskColumns_(sh);
+  console.log('見出し：' + head.join(' | '));
+  Object.keys(LINE_TASK_COLS).forEach(k => console.log(LINE_TASK_COLS[k][0] + ' → ' + (col[k] ? head[col[k] - 1] + '（' + col[k] + '列目）' : '見つからない')));
+  const last = sh.getLastRow();
+  if (col.id && last > 1) {
+    const ids = sh.getRange(2, col.id, last - 1, 1).getValues().map(r => String(r[0]));
+    console.log('次に付くID：' + lineNextId_(ids)(0));
+  }
+}
+
+/* 読むだけ：書き方の例がどう読まれるかを表示する（何も書き換えない） */
+function lineTestParse() {
+  [
+    'タスク：トイレの紙を補充 担当：鈴木 期限：12/20',
+    'タスク:年末の棚卸し準備\n担当：@鈴木 @佐藤さん\n期限：明日\n内容：各店の棚卸し日を決めて報告',
+    'タスク：POP貼りかえ 期限：来週中',
+    'タスク：',
+    'おつかれさまです',
+  ].forEach(t => console.log(JSON.stringify(t) + '\n→ ' + JSON.stringify(/^\s*タスク\s*[：:]/.test(t) ? lineParseTask_(t) : '（拾わない）')));
+}
