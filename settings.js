@@ -46,8 +46,22 @@
         el('span', { class: 'badge ' + (hiddenItem(h.key) ? 'gray' : 'green') }, hiddenItem(h.key) ? '隠している' : '表示'));
     };
 
+    const themeNow = (() => { try { return localStorage.getItem('theme') || 'light'; } catch (e) { return 'light'; } })();
+    const THEMES = [['light', '明るい'], ['dark', '暗い（ダーク）'], ['auto', 'スマホに合わせる']];
+    const setTheme = t => { try { localStorage.setItem('theme', t); } catch (e) {} if (window.applyTheme) applyTheme(); renderSettings(); };
+
     show(
       notice && el('div', { class: 'ok-msg' }, notice),
+      error && el('div', { class: 'msg' }, error),
+      typeof pushParts === 'function' && el('div', { class: 'card' },
+        el('h2', { style: 'margin:0 0 4px' }, 'スマホに通知'),
+        pushParts()),
+      el('div', { class: 'card' },
+        el('h2', { style: 'margin:0 0 4px' }, '画面の明るさ'),
+        el('div', { class: 'meta' }, '暗い画面（ダークモード）にできます。このスマホだけの設定です'),
+        el('div', { class: 'chips', style: 'margin-top:10px' },
+          THEMES.map(([k, label]) => el('button', { class: themeNow === k ? 'on' : '', 'aria-pressed': themeNow === k ? 'true' : 'false',
+            onclick: () => setTheme(k) }, label)))),
       el('div', { class: 'card' },
         el('h2', { style: 'margin:0 0 4px' }, '表示する項目'),
         el('div', { class: 'meta' }, 'チェックを外すと、その項目が下のメニューから消えます。いつでも戻せます（このスマホだけの設定です）'),

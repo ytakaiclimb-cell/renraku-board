@@ -9,6 +9,22 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="連絡ボード">
 <meta name="theme-color" content="#f2f2f7">
+<script>
+  /* 画面の明るさ（設定で選ぶ。このスマホだけ）：light / dark / auto（スマホに合わせる） */
+  (function () {
+    const mq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+    window.applyTheme = function () {
+      let t = 'light';
+      try { t = localStorage.getItem('theme') || 'light'; } catch (e) {}
+      const dark = t === 'dark' || (t === 'auto' && mq && mq.matches);
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      const m = document.querySelector('meta[name=theme-color]');
+      if (m) m.setAttribute('content', dark ? '#000000' : '#f2f2f7');
+    };
+    applyTheme();
+    if (mq && mq.addEventListener) mq.addEventListener('change', applyTheme);
+  })();
+</script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
@@ -365,6 +381,80 @@
   .pushfoot a { color: var(--blue); }
   /* タブが6つ以上のとき（管理者）は文字を小さく */
   nav:has(> button:nth-child(6)) button { font-size: 11px; letter-spacing: -0.3px; }
+
+  /* ===== ダークモード（設定で「暗い」か「スマホに合わせる」のとき、<html data-theme="dark">） ===== */
+  html[data-theme=dark] { color-scheme: dark;
+    --bg: #000; --card: #1c1c1e; --card2: #2c2c2e; --fill: #3a3a3c; --ink: #f2f2f7; --ink2: #aeaeb2; --ink3: #8e8e93; --line: #38383a;
+    --blue: #0a84ff; --red: #ff453a; --green: #30d158; --orange: #ff9f0a; --purple: #7d7aff; --teal: #40c8e0; }
+  html[data-theme=dark] body { background: var(--bg); color: var(--ink); }
+  html[data-theme=dark] .top { background: rgba(18,18,20,.86); border-bottom-color: rgba(255,255,255,.12); }
+  html[data-theme=dark] nav { background: rgba(22,22,24,.92); border-top-color: rgba(255,255,255,.12); }
+  html[data-theme=dark] .who .topbtn, html[data-theme=dark] .storepick select { background-color: var(--card2); color: var(--ink); }
+  html[data-theme=dark] .who .topbtn { color: var(--blue); }
+  html[data-theme=dark] .who .topbtn:active { background: var(--fill); }
+  html[data-theme=dark] .storepick select option { color: var(--ink); background: var(--card); }
+  html[data-theme=dark] .card, html[data-theme=dark] .login, html[data-theme=dark] details, html[data-theme=dark] .newbtn,
+  html[data-theme=dark] .filters.tiles .tile, html[data-theme=dark] .pushbar { background: var(--card); color: var(--ink); box-shadow: none; }
+  html[data-theme=dark] .filters.tiles .tile.on { background: var(--c, #48484a); color: #fff; }
+  html[data-theme=dark] .tile .num { color: var(--ink); } html[data-theme=dark] .tile.on .num { color: #fff; }
+  html[data-theme=dark] .newbtn { color: var(--blue); }
+  html[data-theme=dark] .tabs, html[data-theme=dark] .filters:not(.tiles) button, html[data-theme=dark] .chips button,
+  html[data-theme=dark] button.cat, html[data-theme=dark] .catnav button, html[data-theme=dark] .group.common { background: var(--card2); color: var(--ink); border-color: var(--line); }
+  html[data-theme=dark] .tabs button { color: var(--ink2); }
+  html[data-theme=dark] .tabs button.on { background: #636366; color: #fff; box-shadow: none; }
+  html[data-theme=dark] .filters:not(.tiles) button.on { background: var(--ink); color: #000; }
+  html[data-theme=dark] .chips button.on { background: var(--blue); color: #fff; }
+  html[data-theme=dark] .group { background: var(--fill); color: #fff; }
+  html[data-theme=dark] .sortbar button.on { background: var(--card2); }
+  html[data-theme=dark] .pastn { background: var(--fill); color: var(--ink); }
+  html[data-theme=dark] .meta, html[data-theme=dark] .note, html[data-theme=dark] .hint, html[data-theme=dark] .empty, html[data-theme=dark] .loading,
+  html[data-theme=dark] .snippet, html[data-theme=dark] .ho-head, html[data-theme=dark] .cat, html[data-theme=dark] .preview-label,
+  html[data-theme=dark] .pushfoot, html[data-theme=dark] .pushnote, html[data-theme=dark] .reads .qline, html[data-theme=dark] .mbody .sub,
+  html[data-theme=dark] .vlink .s, html[data-theme=dark] .namegroup .st, html[data-theme=dark] .qa .label, html[data-theme=dark] .qa .wait,
+  html[data-theme=dark] .tags span small { color: var(--ink2); }
+  html[data-theme=dark] .ho-head b, html[data-theme=dark] .tally b, html[data-theme=dark] .mbody b.lbl, html[data-theme=dark] .vlink,
+  html[data-theme=dark] .from .who2 b, html[data-theme=dark] .pushbar-t { color: var(--ink); }
+  html[data-theme=dark] .from .who2 { color: var(--ink2); }
+  html[data-theme=dark] .tally div, html[data-theme=dark] .tally .r.zero, html[data-theme=dark] .mbody .chk, html[data-theme=dark] .myreply,
+  html[data-theme=dark] .pickgrid button, html[data-theme=dark] .mbody .close, html[data-theme=dark] .mbody .h.big, html[data-theme=dark] .qa .wait { background: var(--card2); color: var(--ink); border-color: var(--line); }
+  html[data-theme=dark] .pickgrid button.on { background: var(--blue); color: #fff; }
+  html[data-theme=dark] .tags span { background: var(--fill); color: var(--ink); }
+  html[data-theme=dark] .tags.red span, html[data-theme=dark] .tally .r { background: rgba(255,69,58,.2); color: #ff6961; }
+  html[data-theme=dark] .tally .g { color: #30d158; } html[data-theme=dark] .tally .y { color: #ffd60a; }
+  html[data-theme=dark] .meter, html[data-theme=dark] .steps span { background: var(--fill); }
+  html[data-theme=dark] .steps span.on { background: var(--blue); }
+  html[data-theme=dark] .qa, html[data-theme=dark] .vlink, html[data-theme=dark] .replies, html[data-theme=dark] .reads,
+  html[data-theme=dark] details[open] > summary, html[data-theme=dark] .body img, html[data-theme=dark] .mbody img { border-color: var(--line); }
+  html[data-theme=dark] .qa .q, html[data-theme=dark] .mbody .tagline { background: rgba(255,214,10,.14); }
+  html[data-theme=dark] .qa .a, html[data-theme=dark] .mbody .say { background: rgba(10,132,255,.16); color: var(--ink); border-color: transparent; }
+  html[data-theme=dark] .qa .a .label { color: #64a8ff; }
+  html[data-theme=dark] .mbody .h { border-left-color: var(--blue); }
+  html[data-theme=dark] .badge.red, html[data-theme=dark] .msg, html[data-theme=dark] .btn.del { background: rgba(255,69,58,.2); color: #ff6961; border: none; }
+  html[data-theme=dark] .badge.gray { background: var(--fill); color: var(--ink2); }
+  html[data-theme=dark] .badge.green, html[data-theme=dark] .ok-msg { background: rgba(48,209,88,.18); color: #5be27f; }
+  html[data-theme=dark] .badge.yellow { background: rgba(255,214,10,.18); color: #ffd60a; }
+  html[data-theme=dark] .badge.blue, html[data-theme=dark] .btn.time { background: rgba(10,132,255,.2); color: #64a8ff; border: none; }
+  html[data-theme=dark] .badge.cat { background: rgba(125,122,255,.22); color: #a5a3ff; }
+  html[data-theme=dark] .badge.shift, html[data-theme=dark] .btn.q { background: rgba(255,159,10,.2); color: #ffb340; border: none; }
+  html[data-theme=dark] .due { color: #ff6961; }
+  html[data-theme=dark] .btn.sub, html[data-theme=dark] .btn.no { background: var(--fill); color: var(--ink); }
+  html[data-theme=dark] textarea, html[data-theme=dark] input[type=search], html[data-theme=dark] .form input[type=text],
+  html[data-theme=dark] .form input[type=password], html[data-theme=dark] .form input[type=date], html[data-theme=dark] .form select,
+  html[data-theme=dark] .login select, html[data-theme=dark] input[type=password], html[data-theme=dark] input[type=text],
+  html[data-theme=dark] input[type=number], html[data-theme=dark] input[type=date], html[data-theme=dark] select {
+    background-color: var(--card2); color: var(--ink); border-color: #48484a; }
+  html[data-theme=dark] summary::after, html[data-theme=dark] button.cat .n, html[data-theme=dark] button.cat::after,
+  html[data-theme=dark] .catnav button span { color: var(--ink3); }
+  html[data-theme=dark] .body a, html[data-theme=dark] .mbody a, html[data-theme=dark] .linkbtn, html[data-theme=dark] .pushfoot a { color: var(--blue); }
+  /* 画面の中で直接色を付けているところ */
+  html[data-theme=dark] [style*="background:#e5e7eb"], html[data-theme=dark] [style*="background:#e5e5ea"] { background: var(--fill) !important; }
+  html[data-theme=dark] [style*="border-top:1px solid #eee"], html[data-theme=dark] [style*="border-top:1px solid #e5e5ea"] { border-top-color: var(--line) !important; }
+  html[data-theme=dark] [style*="background:#fff7ed"] { background: rgba(255,159,10,.14) !important; border-color: rgba(255,159,10,.35) !important; }
+  html[data-theme=dark] [style*="background:#f6fef8"] { background: #13241a !important; }
+  html[data-theme=dark] [style*="background:#fef9c3"] { background: rgba(255,214,10,.16) !important; }
+  html[data-theme=dark] [style*="background:#fff;border-radius:16px"] { background: var(--card) !important; color: var(--ink); }
+  html[data-theme=dark] [style*="color:#6b7280"], html[data-theme=dark] [style*="color:#9ca3af"] { color: var(--ink3) !important; }
+  html[data-theme=dark] [style*="border:1px solid #d4d0c8"] { border-color: #48484a !important; }
 </style>
 </head>
 <body>
@@ -1631,13 +1721,13 @@ function renderManuals() {
 if (me) { loadCache(); go('notice'); } else showLogin();
 </script>
 <!-- 画面のファイルを変えて本番に出すときは、下の ?v= の数字を全部そろえて新しくする（スマホに古いファイルが残らないように） -->
-<script src="tasks.js?v=20261214"></script>
-<script src="daily.js?v=20261214"></script>
-<script src="push-config.js?v=20261214"></script>
-<script src="push.js?v=20261214"></script>
-<script src="pin.js?v=20261214"></script>
-<script src="staff.js?v=20261214"></script>
-<script src="settings.js?v=20261214"></script>
-<script src="updates.js?v=20261214"></script>
+<script src="tasks.js?v=2026121402"></script>
+<script src="daily.js?v=2026121402"></script>
+<script src="push-config.js?v=2026121402"></script>
+<script src="push.js?v=2026121402"></script>
+<script src="pin.js?v=2026121402"></script>
+<script src="staff.js?v=2026121402"></script>
+<script src="settings.js?v=2026121402"></script>
+<script src="updates.js?v=2026121402"></script>
 </body>
 </html>

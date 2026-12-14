@@ -155,44 +155,50 @@
     return el('li', {}, el('span', { class: 'num' }, n), el('span', {}, text));
   }
 
-  function renderPush() {
+  /** 通知の状態と、オン・オフのボタン（通知の画面と「設定」の両方で使う） */
+  function pushParts() {
     const box = [];
-    box.push(el('h2', { class: 'pushtitle' }, 'スマホに通知'));
     if (pushMsg) box.push(el('div', { class: 'ok-msg' }, pushMsg));
-    if (error) box.push(el('div', { class: 'msg' }, error));
-
     if (ios && !standalone && !sample) {
-      box.push(el('div', { class: 'card' },
+      box.push(
         el('p', {}, 'iPhoneでは、ボードを「ホーム画面に追加」して、そこから開くと通知が届きます（iOS 16.4以降）。'),
         el('ol', { class: 'pushsteps' },
           step(1, 'Safariで、このページを開く'),
           step(2, '下の共有ボタン（□に↑）を押す'),
           step(3, '「ホーム画面に追加」を押す'),
-          step(4, 'ホーム画面の「連絡ボード」から開き、もう一度ここへ'))));
+          step(4, 'ホーム画面の「連絡ボード」から開き、もう一度ここへ')));
     } else if (!supported && !sample) {
-      box.push(el('div', { class: 'card' },
+      box.push(
         el('p', {}, 'この端末・ブラウザでは通知を受け取れません。'),
-        el('p', { class: 'pushnote' }, 'iPhoneは iOS 16.4 以降、AndroidはChromeでお試しください。')));
+        el('p', { class: 'pushnote' }, 'iPhoneは iOS 16.4 以降、AndroidはChromeでお試しください。'));
     } else if (!sample && Notification.permission === 'denied') {
-      box.push(el('div', { class: 'card' },
+      box.push(
         el('p', {}, '通知が「許可しない」になっています。'),
         el('p', { class: 'pushnote' }, ios
           ? 'iPhoneの「設定」→「通知」→「連絡ボード」で、通知を許可してください。'
-          : 'ブラウザのアドレス欄の左（鍵のマーク）→「通知」を「許可」にしてください。')));
+          : 'ブラウザのアドレス欄の左（鍵のマーク）→「通知」を「許可」にしてください。'));
     } else if (isOn()) {
-      box.push(el('div', { class: 'card' },
+      box.push(
         el('p', {}, '✅ この端末は通知がオンです。'),
         el('p', { class: 'pushnote' }, '自分あての連絡・タスクが来たときと、まだ確認していない連絡の再通知が届きます。'),
-        el('button', { class: 'btn', style: 'width:100%;margin-top:10px', onclick: () => turnOff(false) }, 'この端末の通知を止める')));
+        el('button', { class: 'btn sub', style: 'width:100%;margin-top:10px', onclick: () => turnOff(false) }, 'この端末の通知を止める'));
     } else {
-      box.push(el('div', { class: 'card' },
+      box.push(
         el('p', {}, '自分あての連絡・タスクが来たら、この端末に通知が届きます。'),
         el('p', { class: 'pushnote' }, '次に出てくる確認で「許可」を押してください。'),
         el('button', { class: 'btn main', style: 'width:100%;margin-top:10px', disabled: pushBusy, onclick: turnOn },
-          pushBusy ? '準備中…' : '通知をオンにする')));
+          pushBusy ? '準備中…' : '通知をオンにする'));
     }
-    box.push(el('button', { class: 'btn', style: 'width:100%;margin-top:14px', onclick: () => go('notice') }, '連絡に戻る'));
-    show(...box);
+    return box;
+  }
+  window.pushParts = pushParts;
+
+  function renderPush() {
+    show(
+      el('h2', { class: 'pushtitle' }, 'スマホに通知'),
+      error && el('div', { class: 'msg' }, error),
+      el('div', { class: 'card' }, pushParts()),
+      el('button', { class: 'btn', style: 'width:100%;margin-top:14px', onclick: () => go('notice') }, '連絡に戻る'));
   }
 
   /* ---- 今の画面の仕組みに足す ---- */
@@ -205,7 +211,7 @@
       const b = banner();
       if (b) app.prepend(b);
       else if (isOn()) app.append(el('div', { class: 'pushfoot' }, '🔔 通知オン ・ ',
-        el('a', { href: '#', onclick: e => { e.preventDefault(); go('push'); } }, '設定')));
+        el('a', { href: '#', onclick: e => { e.preventDefault(); go('settings'); } }, '設定')));
     }
   };
 
