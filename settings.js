@@ -73,6 +73,13 @@
         el('div', { class: 'meta' }, '店長や本部からもらった番号を、自分の番号に変えられます'),
         el('div', { class: 'actions' },
           el('button', { class: 'btn sub', onclick: () => go('pin') }, '暗証番号を変える'))),
+      el('div', { class: 'card' },
+        el('h2', { style: 'margin:0 0 4px' }, '別の人に切り替える'),
+        el('div', { class: 'meta' }, 'このスマホを別の人が使うときだけ押してください。押すと名前を選ぶ画面に戻ります'),
+        el('div', { class: 'actions' },
+          el('button', { class: 'btn sub', onclick: () => {
+            if (confirm(me + ' さんをやめて、名前を選ぶ画面に戻りますか？')) logout();
+          } }, '別の人に切り替える'))),
       typeof openUpdates === 'function' && el('div', { class: 'card' },
         el('h2', { style: 'margin:0 0 4px' }, 'アップデートのお知らせ'),
         el('div', { class: 'meta' }, '最近変わったことを見直せます'),

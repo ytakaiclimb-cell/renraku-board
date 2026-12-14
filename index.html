@@ -804,8 +804,7 @@ function renderWho() {
   const role = myInfo && myInfo.role && myInfo.role !== 'スタッフ' ? '・' + myInfo.role : '';
   const area = (myInfo && myInfo.area) || [];
   const shop = area.length > 1 ? '' : ((myInfo && (myInfo.view || myInfo.store)) || '') ;
-  who.append((shop ? shop + '・' : '') + me + ' さん' + role,
-    el('button', { class: 'topbtn', onclick: logout, title: '別の人に切り替える' }, '変更'));
+  who.append((shop ? shop + '・' : '') + me + ' さん' + role);
   if (area.length > 1) {
     const sel = el('select', { 'aria-label': '見ている店舗', onchange: e => switchStore(e.target.value) },
       area.map(s => el('option', { value: s, selected: s === viewStore }, s)));
@@ -1721,13 +1720,13 @@ function renderManuals() {
 if (me) { loadCache(); go('notice'); } else showLogin();
 </script>
 <!-- 画面のファイルを変えて本番に出すときは、下の ?v= の数字を全部そろえて新しくする（スマホに古いファイルが残らないように） -->
-<script src="tasks.js?v=2026121402"></script>
-<script src="daily.js?v=2026121402"></script>
-<script src="push-config.js?v=2026121402"></script>
-<script src="push.js?v=2026121402"></script>
-<script src="pin.js?v=2026121402"></script>
-<script src="staff.js?v=2026121402"></script>
-<script src="settings.js?v=2026121402"></script>
-<script src="updates.js?v=2026121402"></script>
+<script src="tasks.js?v=2026121403"></script>
+<script src="daily.js?v=2026121403"></script>
+<script src="push-config.js?v=2026121403"></script>
+<script src="push.js?v=2026121403"></script>
+<script src="pin.js?v=2026121403"></script>
+<script src="staff.js?v=2026121403"></script>
+<script src="settings.js?v=2026121403"></script>
+<script src="updates.js?v=2026121403"></script>
 </body>
 </html>
