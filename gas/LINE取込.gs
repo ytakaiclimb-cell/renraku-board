@@ -541,3 +541,10 @@ function lineDiagnose() {
   const tr = JSON.parse(CacheService.getScriptCache().get('line_trace') || '[]');
   console.log('最近LINEから届いたもの（新しい順）：\n' + (tr.length ? tr.join('\n') : '（記録なし）'));
 }
+
+/* 合言葉を新しくする（漏れたかもしれないとき）。実行後、LINE Developers の Webhook URL も入れ替える */
+function lineNewKey() {
+  const key = Utilities.getUuid().replace(/-/g, '');
+  PropertiesService.getScriptProperties().setProperty('LINE_WEBHOOK_KEY', key);
+  console.log('新しい合言葉にしました。Webhook URL の後ろを次に入れ替えてください：\n?line=1&key=' + key);
+}
