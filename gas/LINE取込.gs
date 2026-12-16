@@ -78,6 +78,8 @@ function lineHandleEvent_(ev) {
     cache.put(ck, '1', 21600);
   }
   const src = ev.source || {};
+  lineTrace_('届いた：' + ev.type + ' / ' + src.type + ' / 発言者ID' + (src.userId ? 'あり' : 'なし')
+    + (ev.message && ev.message.type === 'text' ? ' / 「' + String(ev.message.text).slice(0, 15) + '」' : ''));
   if (src.type !== 'group' || !src.groupId) return;            // グループ以外（1対1など）は使わない
 
   if (ev.type === 'join') {
@@ -88,23 +90,27 @@ function lineHandleEvent_(ev) {
   if (ev.type === 'leave') { lineMarkLeft_(src.groupId); return; }
   if (ev.type !== 'message' || !ev.message || ev.message.type !== 'text') return;
 
-  const text = String(ev.message.text || '');
-  if (!/^\s*タスク\s*[：:]/.test(text)) return;                  // 「タスク：」で始まらない発言は拾わない
+  // 頭の「@D-BOT」は取ってから見る
+  const msg = lineStripSelf_(ev.message);
+  if (!/^\s*タスク\s*[：:]/.test(msg.text)) { lineTrace_('→「タスク：」で始まらないので拾わない'); return; }
 
   const g = lineGroupInfo_(src.groupId, true);
-  if (!g.allowed) return;                                        // 許可していないグループ
+  if (!g.allowed) { lineTrace_('→ このグループは「使う」が ○ になっていない'); return; }
 
-  // 発言者がそのグループに本当にいるか、LINEに確かめる（名前もここで取る）
-  const who = linePerson_(src.groupId, src.userId);
-  if (!who) return;
+  // 発言者の名前をLINEに問い合わせる。分からなくても登録はする（振った人は「LINE：グループ名」）
+  let who = linePerson_(src.groupId, src.userId);
+  const unknownWho = !who;
+  if (!who) { lineTrace_('→ 発言者の名前が取れない（そのまま登録する）'); who = { id: '', name: 'LINE：' + (g.name || 'グループ') }; }
 
-  const parsed = lineParseTask_(lineResolveMentions_(ev.message, src.groupId));
+  const parsed = lineParseTask_(lineResolveMentions_(msg, src.groupId));
   if (parsed.error) { lineReply_(ev.replyToken, parsed.error); return; }
   const names = lineResolveNames_(parsed.to, lineStaff_());
   parsed.to = names.names;
 
   const res = lineAddTask_(parsed, who, g);
-  if (res.error) { lineReply_(ev.replyToken, res.error); return; }
+  if (res.error) { lineTrace_('→ 登録できない：' + res.error); lineReply_(ev.replyToken, res.error); return; }
+  lineTrace_('→ 登録した：ID ' + res.id);
+  if (unknownWho) names.unknown.push('振った人');
   const off = String(PropertiesService.getScriptProperties().getProperty('LINE_REPLY') || '').toLowerCase() === 'off';
   if (!off) {
     const bits = [];
@@ -112,12 +118,37 @@ function lineHandleEvent_(ev) {
     if (parsed.due) bits.push('期限 ' + Utilities.formatDate(lineToDate_(parsed.due), LINE_TZ, 'M/d'));
     lineReply_(ev.replyToken, '登録しました：' + parsed.title + (bits.length ? '（' + bits.join('・') + '）' : '')
       + (names.unknown.length ? '\n※「' + names.unknown.join('」「') + '」はボードの名前と合わないため、その人の画面には出ません' : ''));
+    lineTrace_('→ 返事を送った');
   } else if (names.unknown.length) {
     lineReply_(ev.replyToken, '※「' + names.unknown.join('」「') + '」はボードの名前と合わないため、その人の画面には出ません');
   }
 }
 
 /* ================= 発言を読む ================= */
+
+/* 文の中の「@D-BOT」（ボット自身へのメンション）を取りのぞく */
+function lineStripSelf_(msg) {
+  let text = String(msg.text || '');
+  let ms = ((msg.mention && msg.mention.mentionees) || []).slice().sort((a, b) => b.index - a.index);
+  ms.forEach(m => {
+    if (!m.isSelf) return;
+    text = text.slice(0, m.index) + text.slice(m.index + m.length);
+    ms.forEach(o => { if (!o.isSelf && o.index > m.index) o.index -= m.length; });
+  });
+  const lead = text.length - text.replace(/^\s+/, '').length;
+  const rest = ms.filter(m => !m.isSelf).map(m => Object.assign({}, m, { index: m.index - lead }));
+  return { type: 'text', text: text.slice(lead), mention: { mentionees: rest } };
+}
+
+/* 何が起きたかを6時間だけ覚えておく（lineDiagnose で見られる） */
+function lineTrace_(line) {
+  try {
+    const c = CacheService.getScriptCache();
+    const list = JSON.parse(c.get('line_trace') || '[]');
+    list.unshift(Utilities.formatDate(new Date(), LINE_TZ, 'H:mm:ss') + ' ' + line);
+    c.put('line_trace', JSON.stringify(list.slice(0, 30)), 21600);
+  } catch (e) { /* 記録できなくても本体は止めない */ }
+}
 
 /* @メンションを「@ボードの名前」に置きかえる（名前に空白があっても1人として扱うため） */
 function lineResolveMentions_(msg, groupId) {
@@ -407,7 +438,10 @@ function lineGet_(path) {
   const res = UrlFetchApp.fetch(LINE_API + path, {
     headers: { Authorization: 'Bearer ' + lineToken_() }, muteHttpExceptions: true,
   });
-  if (res.getResponseCode() !== 200) return null;
+  if (res.getResponseCode() !== 200) {
+    lineTrace_('LINEへの問い合わせ失敗：' + path.replace(/[UC][0-9a-f]{32}/g, '…') + ' → ' + res.getResponseCode() + ' ' + res.getContentText().slice(0, 120));
+    return null;
+  }
   return JSON.parse(res.getContentText());
 }
 
@@ -501,4 +535,6 @@ function lineDiagnose() {
   if (!p.error) console.log('名前合わせ：' + JSON.stringify(lineResolveNames_(p.to, lineStaff_())));
   const ps = ss.getSheetByName(LINE_PEOPLE_SHEET);
   console.log('「' + LINE_PEOPLE_SHEET + '」：' + (ps ? Math.max(ps.getLastRow() - 1, 0) + '人' : 'まだない（発言者の確認まで進んでいない）'));
+  const tr = JSON.parse(CacheService.getScriptCache().get('line_trace') || '[]');
+  console.log('最近LINEから届いたもの（新しい順）：\n' + (tr.length ? tr.join('\n') : '（記録なし）'));
 }
