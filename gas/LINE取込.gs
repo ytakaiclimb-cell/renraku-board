@@ -441,7 +441,6 @@ function lineCheckColumns() {
   }
 }
 
-/* 読むだけ：書き方の例がどう読まれるかを表示する（何も書き換えない） */
 /* 読むだけ：名前の合わせ方を試す（何も書き換えない） */
 function lineTestNames() {
   const staff = lineStaff_();
@@ -455,6 +454,7 @@ function lineTestNames() {
   });
 }
 
+/* 読むだけ：書き方の例がどう読まれるかを表示する（何も書き換えない） */
 function lineTestParse() {
   [
     'タスク：トイレの紙を補充 担当：鈴木 期限：12/20',
