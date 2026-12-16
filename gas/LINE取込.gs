@@ -92,10 +92,25 @@ function lineHandleEvent_(ev) {
 
   // 頭の「@D-BOT」は取ってから見る
   const msg = lineStripSelf_(ev.message);
-  if (!/^\s*タスク\s*[：:]/.test(msg.text)) { lineTrace_('→「タスク：」で始まらないので拾わない'); return; }
+  const cmd = /^\s*タスク\s*[：:]/.test(msg.text) ? 'add'
+    : /^\s*(完了|対応中)\s*[：:]/.test(msg.text) ? 'status'
+    : /^\s*タスク\s*一覧\s*$/.test(msg.text) ? 'list' : '';
+  if (!cmd) { lineTrace_('→ 決まった言葉で始まらないので拾わない'); return; }
 
   const g = lineGroupInfo_(src.groupId, true);
   if (!g.allowed) { lineTrace_('→ このグループは「使う」が ○ になっていない'); return; }
+
+  if (cmd !== 'add') {
+    const me = linePerson_(src.groupId, src.userId);
+    if (!me) {
+      lineReply_(ev.replyToken, 'あなたのボードの名前が分かりません。管理者が「' + LINE_PEOPLE_SHEET + '」シートの名前のない行の「ボードの名前」に名前を入れると使えます。');
+      return;
+    }
+    const out = cmd === 'list' ? lineListCmd_(me) : lineStatusCmd_(me, msg.text);
+    lineTrace_('→ ' + (cmd === 'list' ? 'タスク一覧' : '完了・対応中') + 'に返事');
+    lineReply_(ev.replyToken, out);
+    return;
+  }
 
   // 発言者の名前をLINEに問い合わせる。分からなくても登録はする（振った人は「LINE：グループ名」）
   let who = linePerson_(src.groupId, src.userId);
@@ -121,6 +136,75 @@ function lineHandleEvent_(ev) {
     lineTrace_('→ 返事を送った');
   } else if (names.unknown.length || whoNote) {
     lineReply_(ev.replyToken, ((names.unknown.length ? '※「' + names.unknown.join('」「') + '」はボードの名前と合わないため、その人の画面には出ません' : '') + whoNote).trim());
+  }
+}
+
+/* ================= 一覧と完了報告 ================= */
+
+/* 自分の未完了タスク（タスク.gs の taskApi で読む） */
+function lineMyOpen_(me) {
+  if (typeof taskApi !== 'function') throw new Error('タスクの仕組み（タスク.gs）が見つかりません');
+  const d = taskApi(me.name, '', 'list', {});
+  return { name: d.me.name, list: (d.mine || []).filter(t => t.state !== '完了') };
+}
+
+function lineDueText_(t) {
+  if (!t.due) return '期限なし';
+  const p = String(t.due).split('-');
+  const md = p.length === 3 ? (+p[1]) + '/' + (+p[2]) : t.due;
+  const today = Utilities.formatDate(new Date(), LINE_TZ, 'yyyy-MM-dd');
+  return '期限 ' + md + (t.due < today ? '・期限切れ' : t.due === today ? '・今日まで' : '');
+}
+
+/* 「タスク一覧」：自分に振られた、まだ終わっていないタスク */
+function lineListCmd_(me) {
+  try {
+    const r = lineMyOpen_(me);
+    if (!r.list.length) return r.name + 'さんの、まだ終わっていないタスクはありません。';
+    const shown = r.list.slice(0, 15);
+    return r.name + 'さんのタスク（' + r.list.length + '件）\n'
+      + shown.map(t => '・' + t.id + ' ' + t.title + '（' + lineDueText_(t) + '・' + t.state + '）').join('\n')
+      + (r.list.length > shown.length ? '\n…ほか ' + (r.list.length - shown.length) + '件はボードで見てください' : '')
+      + '\n\n終わったら「完了：' + shown[0].id + '」のように番号で送ってください';
+  } catch (e) {
+    return 'タスクを読めませんでした：' + String(e && e.message || e);
+  }
+}
+
+/* 「完了：3 報告文」「完了：タイトルの一部」「対応中：3」 */
+function lineStatusCmd_(me, text) {
+  const m = String(text).match(/^\s*(完了|対応中)\s*[：:]\s*([\s\S]*)$/);
+  const state = m[1];
+  let rest = m[2].trim();
+  try {
+    const r = lineMyOpen_(me);
+    let target = null, report = '';
+    const idm = rest.match(/^[#＃]?([0-9０-９]+)(?:[\s　]+([\s\S]*))?$/);
+    if (idm) {
+      const id = idm[1].replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+      target = r.list.find(t => String(t.id) === id);
+      report = (idm[2] || '').trim();
+      if (!target) return '番号 ' + id + ' は、' + r.name + 'さんのまだ終わっていないタスクにありません。\n「タスク一覧」で番号を確かめてください。';
+    } else {
+      const first = rest.split(/\n/)[0].trim();
+      report = rest.split(/\n/).slice(1).join('\n').trim();
+      const key = lineNorm_(first);
+      if (!key) return '「' + state + '：番号」のように送ってください。番号は「タスク一覧」で分かります。';
+      const exact = r.list.filter(t => lineNorm_(t.title) === key);
+      const hits = exact.length === 1 ? exact : r.list.filter(t => lineNorm_(t.title).indexOf(key) >= 0);
+      if (hits.length !== 1) {
+        return (hits.length ? '当てはまるタスクが ' + hits.length + '件あります。番号で送ってください。\n' + hits.slice(0, 10).map(t => '・' + t.id + ' ' + t.title).join('\n')
+          : '「' + first + '」に当てはまるタスクが見つかりません。「タスク一覧」で番号を確かめてください。');
+      }
+      target = hits[0];
+    }
+    if (state === '対応中' && target.state === '対応中') return '「' + target.title + '」はもう対応中です。';
+    taskApi(me.name, '', 'status', { id: target.id, status: state, report: state === '完了' ? report : '' });
+    return state === '完了'
+      ? '完了にしました：' + target.title + '（' + target.id + '）' + (report ? '\n報告：' + report : '')
+      : '対応中にしました：' + target.title + '（' + target.id + '）';
+  } catch (e) {
+    return state + 'にできませんでした：' + String(e && e.message || e);
   }
 }
 
@@ -454,7 +538,7 @@ function lineReply_(replyToken, text) {
   UrlFetchApp.fetch(LINE_API + '/message/reply', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     headers: { Authorization: 'Bearer ' + lineToken_() },
-    payload: JSON.stringify({ replyToken, messages: [{ type: 'text', text: String(text).slice(0, 1000) }] }),
+    payload: JSON.stringify({ replyToken, messages: [{ type: 'text', text: String(text).slice(0, 4000) }] }),
   });
 }
 
