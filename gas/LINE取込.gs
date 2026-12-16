@@ -110,17 +110,17 @@ function lineHandleEvent_(ev) {
   const res = lineAddTask_(parsed, who, g);
   if (res.error) { lineTrace_('→ 登録できない：' + res.error); lineReply_(ev.replyToken, res.error); return; }
   lineTrace_('→ 登録した：ID ' + res.id);
-  if (unknownWho) names.unknown.push('振った人');
+  const whoNote = unknownWho ? '\n※ 送った人の名前が分からないため、振った人は「' + who.name + '」にしました。「' + LINE_PEOPLE_SHEET + '」シートの名前のない行の「ボードの名前」に名前を入れると、次からその名前で登録します' : '';
   const off = String(PropertiesService.getScriptProperties().getProperty('LINE_REPLY') || '').toLowerCase() === 'off';
   if (!off) {
     const bits = [];
     if (parsed.to.length) bits.push('担当 ' + parsed.to.join('・'));
     if (parsed.due) bits.push('期限 ' + Utilities.formatDate(lineToDate_(parsed.due), LINE_TZ, 'M/d'));
     lineReply_(ev.replyToken, '登録しました：' + parsed.title + (bits.length ? '（' + bits.join('・') + '）' : '')
-      + (names.unknown.length ? '\n※「' + names.unknown.join('」「') + '」はボードの名前と合わないため、その人の画面には出ません' : ''));
+      + (names.unknown.length ? '\n※「' + names.unknown.join('」「') + '」はボードの名前と合わないため、その人の画面には出ません' : '') + whoNote);
     lineTrace_('→ 返事を送った');
-  } else if (names.unknown.length) {
-    lineReply_(ev.replyToken, '※「' + names.unknown.join('」「') + '」はボードの名前と合わないため、その人の画面には出ません');
+  } else if (names.unknown.length || whoNote) {
+    lineReply_(ev.replyToken, ((names.unknown.length ? '※「' + names.unknown.join('」「') + '」はボードの名前と合わないため、その人の画面には出ません' : '') + whoNote).trim());
   }
 }
 
@@ -357,21 +357,24 @@ function lineMarkLeft_(groupId) {
 }
 
 /* 発言者の名前。「LINE名簿」の「ボードの名前」があればそれ、なければLINEの名前。
-   グループにいない人なら null */
+   LINEが名前を教えてくれない人も、IDで「LINE名簿」に1行足しておき、ボードの名前を入れてもらう。
+   分からなければ null */
 function linePerson_(groupId, userId) {
   if (!userId) return null;
-  const prof = lineGet_('/group/' + groupId + '/member/' + userId + '/profile');
-  if (!prof || !prof.displayName) return null;
+  const prof = lineGet_('/group/' + groupId + '/member/' + userId + '/profile') || lineGet_('/profile/' + userId);
+  const lineName = prof && prof.displayName ? prof.displayName : '';
   const sh = lineSheet_(LINE_PEOPLE_SHEET, ['LINEのユーザーID', 'LINEの名前', 'ボードの名前', '最初に見た日']);
   const v = sh.getDataRange().getValues();
   for (let i = 1; i < v.length; i++) {
     if (String(v[i][0]) === userId) {
-      if (String(v[i][1]) !== prof.displayName) sh.getRange(i + 1, 2).setValue(prof.displayName);
-      return { id: userId, name: String(v[i][2] || '').trim() || lineMatchName_(prof.displayName, lineStaff_()) || prof.displayName };
+      if (lineName && String(v[i][1]) !== lineName) sh.getRange(i + 1, 2).setValue(lineName);
+      const name = String(v[i][2] || '').trim() || lineMatchName_(lineName || String(v[i][1]), lineStaff_()) || lineName;
+      return name ? { id: userId, name } : null;
     }
   }
-  sh.appendRow([userId, prof.displayName, '', Utilities.formatDate(new Date(), LINE_TZ, 'yyyy-MM-dd HH:mm')]);
-  return { id: userId, name: lineMatchName_(prof.displayName, lineStaff_()) || prof.displayName };
+  sh.appendRow([userId, lineName || '（LINEが名前を教えてくれない）', '', Utilities.formatDate(new Date(), LINE_TZ, 'yyyy-MM-dd HH:mm')]);
+  const name = lineMatchName_(lineName, lineStaff_()) || lineName;
+  return name ? { id: userId, name } : null;
 }
 
 /* ================= ボードの名前に合わせる ================= */
