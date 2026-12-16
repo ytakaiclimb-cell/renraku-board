@@ -211,7 +211,7 @@ function lineToDate_(ymd) { const p = ymd.split('-'); return new Date(+p[0], +p[
 /* ================= シートに書く ================= */
 
 function lineSS_() {
-  const id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  const id = typeof TASK_SHEET_ID !== 'undefined' ? TASK_SHEET_ID : PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
   return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
 }
 
@@ -255,10 +255,10 @@ function lineAddTask_(p, who, g) {
       const set = (k, v) => { if (col[k]) r[col[k] - 1] = v; };
       set('id', nextId(i));
       set('group', firstId);
-      set('from', who.name);
-      set('to', to);
-      set('title', p.title);
-      set('body', body);
+      set('from', lineSafe_(who.name));
+      set('to', lineSafe_(to));
+      set('title', lineSafe_(p.title));
+      set('body', lineSafe_(body));
       set('due', p.due);
       set('state', '未着手');
       set('created', now);
@@ -348,6 +348,7 @@ function linePerson_(groupId, userId) {
 /* 「従業員」シートの名前の一覧 */
 function lineStaff_() {
   if (lineStaff_.cache) return lineStaff_.cache;
+  if (typeof taskPeople_ === 'function') return (lineStaff_.cache = taskPeople_().map(p => p.name));   // 在籍している人だけ
   const sh = lineSS_().getSheetByName('従業員');
   if (!sh || sh.getLastRow() < 2) return (lineStaff_.cache = []);
   const v = sh.getDataRange().getValues();
@@ -361,6 +362,9 @@ function lineStaff_() {
   }
   return (lineStaff_.cache = out);
 }
+
+/* = や + で始まる文字が数式にならないようにする（タスク.gs と同じ） */
+function lineSafe_(s) { s = String(s || ''); return /^[=+\-@]/.test(s) ? "'" + s : s; }
 
 function lineNorm_(s) { return String(s).replace(/[\s　]/g, ''); }
 
