@@ -474,3 +474,31 @@ function lineCheckToken() {
   const info = lineGet_('/info');
   console.log(info ? 'トークンOK：' + info.displayName : 'トークンが使えません。入れ直してください');
 }
+
+/* 読むだけ：返事が来ないときの原因を調べる（何も書き換えない） */
+function lineDiagnose() {
+  const ss = lineSS_();
+  console.log('スプレッドシート：' + ss.getName());
+  const gs = ss.getSheetByName(LINE_GROUP_SHEET);
+  if (!gs) { console.log('「' + LINE_GROUP_SHEET + '」シートがありません'); return; }
+  const v = gs.getDataRange().getValues();
+  console.log('見出し：' + v[0].join(' | '));
+  for (let i = 1; i < v.length; i++) {
+    const id = String(v[i][0]), use = v[i][2];
+    const codes = String(use).split('').map(c => 'U+' + c.charCodeAt(0).toString(16).toUpperCase()).join(' ');
+    const g = lineGroupInfo_(id, false);
+    const s = lineGet_('/group/' + id + '/summary');
+    console.log((i + 1) + '行目：' + (v[i][1] || '(名前なし)') + '\n  使う＝「' + use + '」（' + typeof use + ' ' + codes + '）→ ' + (g.allowed ? '使える' : '使えない')
+      + '\n  LINEへの問い合わせ：' + (s ? 'OK（' + s.groupName + '）' : '失敗'));
+    if (s) {
+      const ids = lineGet_('/group/' + id + '/members/count');
+      console.log('  メンバー数：' + (ids ? ids.count : '取れない'));
+    }
+  }
+  const t = 'タスク：テスト　担当：髙井　期限：明日';
+  const p = lineParseTask_(t);
+  console.log('書き方の読み取り：' + JSON.stringify(p));
+  if (!p.error) console.log('名前合わせ：' + JSON.stringify(lineResolveNames_(p.to, lineStaff_())));
+  const ps = ss.getSheetByName(LINE_PEOPLE_SHEET);
+  console.log('「' + LINE_PEOPLE_SHEET + '」：' + (ps ? Math.max(ps.getLastRow() - 1, 0) + '人' : 'まだない（発言者の確認まで進んでいない）'));
+}
