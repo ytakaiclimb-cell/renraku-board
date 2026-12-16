@@ -94,11 +94,19 @@ function lineHandleEvent_(ev) {
   const msg = lineStripSelf_(ev.message);
   const cmd = /^\s*タスク\s*[：:]/.test(msg.text) ? 'add'
     : /^\s*(完了|対応中)\s*[：:]/.test(msg.text) ? 'status'
-    : /^\s*タスク\s*一覧\s*$/.test(msg.text) ? 'list' : '';
-  if (!cmd) { lineTrace_('→ 決まった言葉で始まらないので拾わない'); return; }
+    : /^\s*タスク\s*一覧\s*$/.test(msg.text) ? 'list'
+    : typeof lineCalCommand_ === 'function' && lineCalCommand_(msg.text) ? 'cal' : '';
+  if (!cmd) {
+    // 「@D-BOT」と呼ばれたのに決まった言葉がないときは、使い方を返す（返事は無料）
+    const called = ((ev.message.mention && ev.message.mention.mentionees) || []).some(m => m.isSelf);
+    if (called && lineGroupInfo_(src.groupId, true).allowed) { lineTrace_('→ 呼ばれたので使い方を返す'); lineReply_(ev.replyToken, lineHelp_()); return; }
+    lineTrace_('→ 決まった言葉で始まらないので拾わない'); return;
+  }
 
   const g = lineGroupInfo_(src.groupId, true);
   if (!g.allowed) { lineTrace_('→ このグループは「使う」が ○ になっていない'); return; }
+
+  if (cmd === 'cal') { lineCalHandle_(ev, msg, src, g); return; }
 
   if (cmd !== 'add') {
     const me = linePerson_(src.groupId, src.userId);
@@ -137,6 +145,17 @@ function lineHandleEvent_(ev) {
   } else if (names.unknown.length || whoNote) {
     lineReply_(ev.replyToken, ((names.unknown.length ? '※「' + names.unknown.join('」「') + '」はボードの名前と合わないため、その人の画面には出ません' : '') + whoNote).trim());
   }
+}
+
+/* 「@D-BOT」だけで呼ばれたときの使い方 */
+function lineHelp_() {
+  const t = ['D-BOTの使い方',
+    'タスク：〇〇 担当：鈴木 期限：12/20',
+    'タスク一覧',
+    '完了：番号 ひとこと報告',
+    '対応中：番号'];
+  if (typeof lineCalCommand_ === 'function') t.push('予定：12/20 10時 棚卸', '今日の予定／明日の予定／今週の予定／予定一覧');
+  return t.join('\n');
 }
 
 /* ================= 一覧と完了報告 ================= */
