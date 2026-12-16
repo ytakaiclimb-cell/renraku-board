@@ -398,3 +398,9 @@ function lineTestParse() {
     'おつかれさまです',
   ].forEach(t => console.log(JSON.stringify(t) + '\n→ ' + JSON.stringify(/^\s*タスク\s*[：:]/.test(t) ? lineParseTask_(t) : '（拾わない）')));
 }
+
+/* トークンが使えるか確かめる（読むだけ） */
+function lineCheckToken() {
+  const info = lineGet_('/info');
+  console.log(info ? 'トークンOK：' + info.displayName : 'トークンが使えません。入れ直してください');
+}
