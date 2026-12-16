@@ -100,6 +100,8 @@ function lineHandleEvent_(ev) {
 
   const parsed = lineParseTask_(lineResolveMentions_(ev.message, src.groupId));
   if (parsed.error) { lineReply_(ev.replyToken, parsed.error); return; }
+  const names = lineResolveNames_(parsed.to, lineStaff_());
+  parsed.to = names.names;
 
   const res = lineAddTask_(parsed, who, g);
   if (res.error) { lineReply_(ev.replyToken, res.error); return; }
@@ -108,7 +110,10 @@ function lineHandleEvent_(ev) {
     const bits = [];
     if (parsed.to.length) bits.push('担当 ' + parsed.to.join('・'));
     if (parsed.due) bits.push('期限 ' + Utilities.formatDate(lineToDate_(parsed.due), LINE_TZ, 'M/d'));
-    lineReply_(ev.replyToken, '登録しました：' + parsed.title + (bits.length ? '（' + bits.join('・') + '）' : ''));
+    lineReply_(ev.replyToken, '登録しました：' + parsed.title + (bits.length ? '（' + bits.join('・') + '）' : '')
+      + (names.unknown.length ? '\n※「' + names.unknown.join('」「') + '」はボードの名前と合わないため、その人の画面には出ません' : ''));
+  } else if (names.unknown.length) {
+    lineReply_(ev.replyToken, '※「' + names.unknown.join('」「') + '」はボードの名前と合わないため、その人の画面には出ません');
   }
 }
 
@@ -240,8 +245,6 @@ function lineAddTask_(p, who, g) {
     const ids = (col.id && last > 1) ? sh.getRange(2, col.id, last - 1, 1).getValues().map(r => String(r[0])) : [];
     const nextId = lineNextId_(ids);
     const now = new Date();
-    const created = Utilities.formatDate(now, LINE_TZ, 'yyyy-MM-dd HH:mm');
-    const updated = Utilities.formatDate(now, LINE_TZ, 'M/d HH:mm');
     const where = g.name || g.id;
     let body = p.body;
     if (!col.line) body = (body ? body + '\n' : '') + '［LINE：' + where + '］';
@@ -258,11 +261,13 @@ function lineAddTask_(p, who, g) {
       set('body', body);
       set('due', p.due);
       set('state', '未着手');
-      set('created', created);
-      set('updated', updated);
+      set('created', now);
+      set('updated', now);
+      set('canceled', false);
       set('line', where);
       return r;
     });
+    if (col.due) sh.getRange(last + 1, col.due, rows.length, 1).setNumberFormat('@');   // 期限は今と同じく文字で入れる
     sh.getRange(last + 1, 1, rows.length, width).setValues(rows);
     return { ok: true, id: firstId };
   } finally {
@@ -331,11 +336,59 @@ function linePerson_(groupId, userId) {
   for (let i = 1; i < v.length; i++) {
     if (String(v[i][0]) === userId) {
       if (String(v[i][1]) !== prof.displayName) sh.getRange(i + 1, 2).setValue(prof.displayName);
-      return { id: userId, name: String(v[i][2] || '').trim() || prof.displayName };
+      return { id: userId, name: String(v[i][2] || '').trim() || lineMatchName_(prof.displayName, lineStaff_()) || prof.displayName };
     }
   }
   sh.appendRow([userId, prof.displayName, '', Utilities.formatDate(new Date(), LINE_TZ, 'yyyy-MM-dd HH:mm')]);
-  return { id: userId, name: prof.displayName };
+  return { id: userId, name: lineMatchName_(prof.displayName, lineStaff_()) || prof.displayName };
+}
+
+/* ================= ボードの名前に合わせる ================= */
+
+/* 「従業員」シートの名前の一覧 */
+function lineStaff_() {
+  if (lineStaff_.cache) return lineStaff_.cache;
+  const sh = lineSS_().getSheetByName('従業員');
+  if (!sh || sh.getLastRow() < 2) return (lineStaff_.cache = []);
+  const v = sh.getDataRange().getValues();
+  const head = v[0].map(h => lineNorm_(h));
+  let c = head.findIndex(h => ['名前', '氏名', 'スタッフ名', '名'].indexOf(h) >= 0);
+  if (c < 0) c = head.findIndex(h => /名前|氏名/.test(h));
+  const out = [];
+  if (c >= 0) for (let i = 1; i < v.length; i++) {
+    const n = String(v[i][c]).trim();
+    if (n && out.indexOf(n) < 0) out.push(n);
+  }
+  return (lineStaff_.cache = out);
+}
+
+function lineNorm_(s) { return String(s).replace(/[\s　]/g, ''); }
+
+/* 書かれた名前をボードの名前にする。空白のちがいは気にしない。
+   苗字だけでも、当てはまる人が1人ならその人。2人以上や0人なら '' */
+function lineMatchName_(s, staff) {
+  const n = lineNorm_(s);
+  if (!n) return '';
+  const ex = staff.filter(x => lineNorm_(x) === n);
+  if (ex.length) return ex[0];
+  const pre = staff.filter(x => lineNorm_(x).indexOf(n) === 0);
+  return pre.length === 1 ? pre[0] : '';
+}
+
+/* 担当の名前の並びをボードの名前にする（「佐々木 秀真」のように空白で分かれたフルネームもまとめる） */
+function lineResolveNames_(tokens, staff) {
+  const names = [], unknown = [];
+  const push = n => { if (names.indexOf(n) < 0) names.push(n); };
+  for (let i = 0; i < tokens.length; i++) {
+    if (i + 1 < tokens.length) {
+      const both = tokens[i] + tokens[i + 1];
+      const j = lineMatchName_(both, staff);
+      if (j && lineNorm_(j) === lineNorm_(both)) { push(j); i++; continue; }
+    }
+    const m = lineMatchName_(tokens[i], staff);
+    if (m) push(m); else { push(tokens[i]); unknown.push(tokens[i]); }
+  }
+  return { names, unknown };
 }
 
 /* ================= LINEとのやり取り ================= */
@@ -389,6 +442,19 @@ function lineCheckColumns() {
 }
 
 /* 読むだけ：書き方の例がどう読まれるかを表示する（何も書き換えない） */
+/* 読むだけ：名前の合わせ方を試す（何も書き換えない） */
+function lineTestNames() {
+  const staff = lineStaff_();
+  console.log('「従業員」シートの名前：' + staff.length + '人');
+  if (!staff.length) { console.log('名前の列が見つかりません'); return; }
+  const full = staff[0];
+  const parts = full.split(/[\s　]+/);
+  [parts[0], lineNorm_(full), parts.join(' ')].forEach(t => {
+    const r = lineResolveNames_(t.split(/[、,，・\s　]+/).filter(Boolean), staff);
+    console.log('「' + t + '」→ ' + (r.unknown.length ? '合わない（同じ苗字の人がいる、など）' : r.names.join('・')));
+  });
+}
+
 function lineTestParse() {
   [
     'タスク：トイレの紙を補充 担当：鈴木 期限：12/20',
