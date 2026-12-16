@@ -95,7 +95,10 @@ function lineHandleEvent_(ev) {
   const cmd = /^\s*タスク\s*[：:]/.test(msg.text) ? 'add'
     : /^\s*(完了|対応中)\s*[：:]/.test(msg.text) ? 'status'
     : /^\s*タスク\s*一覧\s*$/.test(msg.text) ? 'list'
-    : typeof lineCalCommand_ === 'function' && lineCalCommand_(msg.text) ? 'cal' : '';
+    : typeof lineCalCommand_ === 'function' && lineCalCommand_(msg.text) ? 'cal'
+    : typeof lineSumCommand_ === 'function' && lineSumCommand_(msg.text) ? 'sum' : '';
+  // 要約用に会話を残す（「要約」が ○ のグループだけ。要約の頼みそのものは残さない）
+  if (typeof lineSumLog_ === 'function' && cmd !== 'sum') { try { lineSumLog_(src, ev.message); } catch (e) { lineTrace_('会話を残せない：' + e); } }
   if (!cmd) {
     // 「@D-BOT」と呼ばれたのに決まった言葉がないときは、使い方を返す（返事は無料）
     const called = ((ev.message.mention && ev.message.mention.mentionees) || []).some(m => m.isSelf);
@@ -107,6 +110,7 @@ function lineHandleEvent_(ev) {
   if (!g.allowed) { lineTrace_('→ このグループは「使う」が ○ になっていない'); return; }
 
   if (cmd === 'cal') { lineCalHandle_(ev, msg, src, g); return; }
+  if (cmd === 'sum') { lineSumHandle_(ev, msg, src, g); return; }
 
   if (cmd !== 'add') {
     const me = linePerson_(src.groupId, src.userId);
@@ -155,6 +159,7 @@ function lineHelp_() {
     '完了：番号 ひとこと報告',
     '対応中：番号'];
   if (typeof lineCalCommand_ === 'function') t.push('予定：12/20 10時 棚卸', '今日の予定／明日の予定／今週の予定／予定一覧');
+  if (typeof lineSumCommand_ === 'function') t.push('要約／今日の要約／昨日の要約／今週の要約');
   return t.join('\n');
 }
 
@@ -437,7 +442,8 @@ function lineGroupInfo_(groupId, addIfMissing) {
   const v = sh.getDataRange().getValues();
   for (let i = 1; i < v.length; i++) {
     if (String(v[i][0]) === groupId) {
-      return { id: groupId, name: String(v[i][1] || ''), allowed: /^(○|◯|〇|はい|true|TRUE|使う)$/.test(String(v[i][2]).trim()) };
+      const yes = x => /^(○|◯|〇|はい|true|TRUE|使う)$/.test(String(x == null ? '' : x).trim());
+      return { id: groupId, name: String(v[i][1] || ''), allowed: yes(v[i][2]), summary: yes(v[i][5]) };
     }
   }
   if (!addIfMissing) return { id: groupId, name: '', allowed: false };
