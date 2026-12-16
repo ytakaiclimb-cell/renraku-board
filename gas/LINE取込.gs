@@ -366,7 +366,7 @@ function lineStaff_() {
 /* = や + で始まる文字が数式にならないようにする（タスク.gs と同じ） */
 function lineSafe_(s) { s = String(s || ''); return /^[=+\-@]/.test(s) ? "'" + s : s; }
 
-function lineNorm_(s) { return String(s).replace(/[\s　]/g, ''); }
+function lineNorm_(s) { return String(s).replace(/[\s　]/g, '').replace(/髙/g, '高').replace(/﨑/g, '崎').replace(/[邊邉]/g, '辺'); }
 
 /* 書かれた名前をボードの名前にする。空白のちがいは気にしない。
    苗字だけでも、当てはまる人が1人ならその人。2人以上や0人なら '' */
