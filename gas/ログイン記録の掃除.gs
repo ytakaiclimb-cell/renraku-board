@@ -60,3 +60,77 @@ function tokSurvey() {
   const many = Object.keys(perName).filter(n => perName[n] >= 3).map(n => n.slice(0, 1) + '…さん ' + perName[n] + '個');
   console.log('1人で3個以上：' + (many.length ? many.join('、') : 'なし'));
 }
+
+/* ================= 掃除 ================= */
+
+const TOK_KEEP_PER_PERSON = 3;   // 1人あたり残す入場券の数（新しい順）。スマホを3台以上使う人がいれば増やす
+const TOK_MAX_DAYS = 0;          // 発行から何日たった入場券を消すか。0 なら日数では消さない
+
+/* 消す候補を選ぶ（消さない） */
+function tokPlan_() {
+  const all = PropertiesService.getScriptProperties().getProperties();
+  let staff = null;
+  try { staff = typeof taskPeople_ === 'function' ? taskPeople_().map(p => String(p.name).replace(/[\s　]/g, '')) : null; } catch (e) { staff = null; }
+  if (staff && !staff.length) staff = null;                       // 従業員が読めないときは「辞めた人」で消さない
+  const now = Date.now();
+  const del = {}, why = { '暗証番号を変える前の古いもの': 0, '辞めた人のもの': 0, '日数が古いもの': 0, '1人の数が多い分（古い順）': 0 };
+  const keep = {};
+  let withPin = 0;
+  Object.keys(all).filter(k => k.indexOf('tok_') === 0).forEach(k => {
+    let o; try { o = JSON.parse(all[k]); } catch (e) { return; }  // 形が分からないものは触らない
+    if (!o || typeof o !== 'object') return;
+    const name = String(o.n || ''), nn = name.replace(/[\s　]/g, '');
+    const pinh = all['pinh_' + name];
+    const h = String(o.h || '');
+    if (pinh !== undefined) withPin++;
+    if (pinh !== undefined && h && String(pinh).indexOf(h) < 0) { del[k] = 1; why['暗証番号を変える前の古いもの']++; return; }
+    if (staff && staff.indexOf(nn) < 0) { del[k] = 1; why['辞めた人のもの']++; return; }
+    if (TOK_MAX_DAYS > 0 && typeof o.t === 'number' && now - o.t > TOK_MAX_DAYS * 864e5) { del[k] = 1; why['日数が古いもの']++; return; }
+    (keep[nn] = keep[nn] || []).push({ k, t: Number(o.t) || 0 });
+  });
+  Object.keys(keep).forEach(nn => {
+    keep[nn].sort((a, b) => b.t - a.t).slice(TOK_KEEP_PER_PERSON).forEach(x => { del[x.k] = 1; why['1人の数が多い分（古い順）']++; });
+  });
+  const total = Object.keys(all).filter(k => k.indexOf('tok_') === 0).length;
+  return { keys: Object.keys(del), why, total, withPin, props: Object.keys(all).length };
+}
+
+/* 読むだけ：何をいくつ消すかを見る（何も消さない） */
+function tokCleanPreview() {
+  const p = tokPlan_();
+  console.log('入場券 ' + p.total + '個のうち、消す候補 ' + p.keys.length + '個（残り ' + (p.total - p.keys.length) + '個）');
+  Object.keys(p.why).forEach(w => console.log('  ' + w + '：' + p.why[w] + '個'));
+  console.log('掃除のあとのプロパティの数：' + (p.props - p.keys.length) + '個（50個以下なら画面から追加できる）');
+}
+
+/* 消す。消しすぎ防止：「暗証番号を変える前」と判断したものが、暗証番号を持つ人の入場券の半分を超えるときは
+   （暗証番号の仕組みが変わった、などで見分け方が合わなくなったおそれがあるので）何も消さない */
+function tokCleanup() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const p = tokPlan_();
+    if (p.why['暗証番号を変える前の古いもの'] > Math.ceil(p.withPin / 2)) {
+      console.log('「暗証番号を変える前」と見えるものが多すぎるため（' + p.why['暗証番号を変える前の古いもの'] + ' / ' + p.withPin + '個）、何も消しませんでした。tokCleanPreview で中身を確かめてください。');
+      return;
+    }
+    const props = PropertiesService.getScriptProperties();
+    p.keys.forEach(k => props.deleteProperty(k));
+    console.log('入場券を ' + p.keys.length + '個消しました（残り ' + (p.total - p.keys.length) + '個）');
+    Object.keys(p.why).forEach(w => p.why[w] && console.log('  ' + w + '：' + p.why[w] + '個'));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* 毎日 朝4時台に tokCleanup を動かす設定を入れる（2回押しても1つだけ） */
+function tokInstallDaily() {
+  tokRemoveDaily();
+  ScriptApp.newTrigger('tokCleanup').timeBased().everyDays(1).atHour(4).inTimezone('Asia/Tokyo').create();
+  console.log('毎日 朝4時台に入場券の掃除をする設定を入れました');
+}
+
+/* 毎日の掃除をやめる */
+function tokRemoveDaily() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'tokCleanup').forEach(t => ScriptApp.deleteTrigger(t));
+}
