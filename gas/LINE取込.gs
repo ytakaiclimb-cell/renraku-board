@@ -136,6 +136,8 @@ function lineHandleEvent_(ev) {
   const g = ctx();
   if (!g.allowed) { lineTrace_('→ 使えない（グループの ○ がない／1対1で名簿にない）'); if (dm) lineReply_(ev.replyToken, lineDmDenied_()); return; }
 
+  if (cmd === 'name' && dm) { lineReply_(ev.replyToken, '名前の登録は、D-BOTのいるお店のグループで「@D-BOT 名前 佐々木」と送ってください。'); return; }
+  if (cmd === 'name') { lineReply_(ev.replyToken, lineSetMyName_(src, msg.text)); return; }
   if (cmd === 'cal') { lineCalHandle_(ev, msg, src, g); return; }
   if (cmd === 'sum') { lineSumHandle_(ev, msg, src, g); return; }
   if (cmd === 'remind') { lineRemindHandle_(ev, msg, src, g); return; }
@@ -145,7 +147,7 @@ function lineHandleEvent_(ev) {
   if (cmd !== 'add') {
     const me = linePerson_(src.groupId, src.userId);
     if (!me) {
-      lineReply_(ev.replyToken, 'あなたのボードの名前が分かりません。管理者が「' + LINE_PEOPLE_SHEET + '」シートの名前のない行の「ボードの名前」に名前を入れると使えます。');
+      lineReply_(ev.replyToken, 'あなたの名前が分かりません。' + LINE_NAME_HINT);
       return;
     }
     const out = cmd === 'list' ? lineListCmd_(me) : lineStatusCmd_(me, msg.text);
@@ -168,7 +170,7 @@ function lineHandleEvent_(ev) {
   const res = lineAddTask_(parsed, who, g);
   if (res.error) { lineTrace_('→ 登録できない：' + res.error); lineReply_(ev.replyToken, res.error); return; }
   lineTrace_('→ 登録した：ID ' + res.id);
-  const whoNote = unknownWho ? '\n※ 送った人の名前が分からないため、振った人は「' + who.name + '」にしました。「' + LINE_PEOPLE_SHEET + '」シートの名前のない行の「ボードの名前」に名前を入れると、次からその名前で登録します' : '';
+  const whoNote = unknownWho ? '\n※ 送った人の名前が分からないため、振った人は「' + who.name + '」にしました。' + LINE_NAME_HINT : '';
   const off = String(PropertiesService.getScriptProperties().getProperty('LINE_REPLY') || '').toLowerCase() === 'off';
   if (!off) {
     const bits = [];
@@ -197,7 +199,7 @@ function lineBotNames_() {
 
 /* 「タスク 発注 担当 鈴木」を「タスク：発注 担当：鈴木」にする（空白1文字を「：」に置きかえるので、文字の位置はずれない） */
 function lineLooseColon_(text) {
-  const KW = 'リスト(?:済み?|完了|消す|チェック|削除|全部消す)|リマインド(?:取消|取り消し|削除|中止)|リマインド|リスト|タスク|完了|対応中|予定|朝の?まとめ';
+  const KW = 'リスト(?:済み?|完了|消す|チェック|削除|全部消す)|リマインド(?:取消|取り消し|削除|中止)|リマインド|リスト|タスク|完了|対応中|予定|朝の?まとめ|(?:私の|わたしの)?名前';
   let t = String(text || '').replace(new RegExp('^(\\s*(?:' + KW + '))[ \\t　](?![\\s　]*(?:一覧[\\s　]*$|[：:]))'), '$1：');
   if (/^\s*(タスク|予定|リマインド)\s*[：:]/.test(t)) {
     t = t.replace(/([\s　](?:担当|期限|内容|詳細|場所))[ \t　](?=[^\s　：:])/g, '$1：');
@@ -210,6 +212,7 @@ function lineCmdOf_(text) {
   return /^\s*タスク\s*[：:]/.test(text) ? 'add'
     : /^\s*(完了|対応中)\s*[：:]/.test(text) ? 'status'
     : /^\s*タスク\s*一覧\s*$/.test(text) ? 'list'
+    : /^\s*(?:私の|わたしの)?名前\s*[：:]/.test(text) ? 'name'
     : typeof lineCalCommand_ === 'function' && lineCalCommand_(text) ? 'cal'
     : typeof lineSumCommand_ === 'function' && lineSumCommand_(text) ? 'sum'
     : typeof lineRemindCommand_ === 'function' && lineRemindCommand_(text) ? 'remind'
@@ -248,6 +251,34 @@ function lineSeen_(src) {
   if (lineGroupInfo_(src.groupId, false).allowed) linePerson_(src.groupId, src.userId);
 }
 
+const LINE_NAME_HINT = '「@D-BOT 名前 佐々木」のように自分の名前を1回送ると、次からその名前で登録します。';
+
+/* 「名前：佐々木」で、送った人が自分のボードの名前を登録する（管理者が名簿に入れなくてよい）。
+   ほかの人がもう使っている名前は登録しない */
+function lineSetMyName_(src, text) {
+  const want = String(text).replace(/^\s*(?:私の|わたしの)?名前\s*[：:]\s*/, '').replace(/さん$/, '').trim();
+  if (!src.userId) return 'LINEが送った人を教えてくれないため、登録できません。管理者に「' + LINE_PEOPLE_SHEET + '」シートへ入れてもらってください。';
+  if (!want) return '「@D-BOT 名前 佐々木」のように、名前を付けて送ってください。';
+  const staff = lineStaff_();
+  let name = lineMatchName_(want, staff);
+  if (!name) {
+    const two = staff.filter(x => lineNorm_(x).indexOf(lineNorm_(want)) === 0);
+    return two.length > 1 ? '「' + want + '」に当てはまる人が何人かいます。フルネームで送ってください。'
+      : '「' + want + '」はボードの名前に見つかりません。ボードに出ている名前で送ってください。';
+  }
+  const sh = lineSheet_(LINE_PEOPLE_SHEET, ['LINEのユーザーID', 'LINEの名前', 'ボードの名前', '最初に見た日']);
+  let v = sh.getDataRange().getValues();
+  const taken = v.slice(1).find(r => String(r[0]) !== src.userId && lineNorm_(r[2] || '') === lineNorm_(name));
+  if (taken) return '「' + name + '」は、ほかのLINEのアカウントで登録されています。まちがいなら管理者に「' + LINE_PEOPLE_SHEET + '」シートを直してもらってください。';
+  let i = v.findIndex((r, k) => k > 0 && String(r[0]) === src.userId);
+  if (i < 0) { linePerson_(src.groupId, src.userId); v = sh.getDataRange().getValues(); i = v.findIndex((r, k) => k > 0 && String(r[0]) === src.userId); }
+  if (i < 0) return '登録できませんでした。もう一度送ってください。';
+  sh.getRange(i + 1, 3).setValue(name);
+  if (lineDmInfo_.cache) delete lineDmInfo_.cache[src.userId];
+  lineTrace_('→ 名前を登録：' + name);
+  return name + 'さんで登録しました。次からこの名前でタスクを登録します。';
+}
+
 /* 1対1のトークで使える人か。「LINE名簿」の「ボードの名前」に、在籍している人の名前が入っている人だけ */
 function lineDmInfo_(userId) {
   lineDmInfo_.cache = lineDmInfo_.cache || {};
@@ -263,7 +294,7 @@ function lineDmInfo_(userId) {
 }
 
 function lineDmDenied_() {
-  return 'このアカウントは、お店のスタッフ専用です。使うには、管理者に「' + LINE_PEOPLE_SHEET + '」シートの「ボードの名前」を入れてもらってください。';
+  return 'このアカウントは、お店のスタッフ専用です。使うには、D-BOTのいるお店のグループで「@D-BOT 名前 佐々木」のように自分の名前を送ってください。';
 }
 
 /* ================= 一覧と完了報告 ================= */
