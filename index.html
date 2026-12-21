@@ -327,6 +327,22 @@
   .avatar.r-本部 { background: var(--r-本部); } .avatar.r-SV { background: var(--r-SV); }
   .avatar.r-店長 { background: var(--r-店長); } .avatar.r-スタッフ { background: var(--r-スタッフ); } .avatar.r-準社員 { background: var(--r-準社員); } .avatar.r-社員 { background: var(--r-社員); }
   .from .who2 { color: var(--ink2); } .from .who2 b { color: var(--ink); } .from .when { color: var(--ink3); }
+  /* 管理者のトップ：返答・質問 */
+  .inbox { background: var(--card); border-radius: 16px; padding: 12px 12px 6px; margin-bottom: 16px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  .ibhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 800; font-size: 16px; margin: 0 2px 6px; color: var(--ink); }
+  .ibhead small { margin-left: auto; font-weight: 500; font-size: 12px; color: var(--ink3); }
+  .ibrow { display: block; width: 100%; text-align: left; background: none; border: none; border-top: .5px solid var(--line, rgba(60,60,67,.15));
+           padding: 9px 2px; font: inherit; color: var(--ink); }
+  .ibrow:active { background: rgba(0,0,0,.04); }
+  .ibtop { display: flex; align-items: center; gap: 6px; }
+  .ibtop b { font-size: 15px; }
+  .ibst { font-size: 12px; color: var(--ink2); }
+  .ibat { margin-left: auto; font-size: 12px; color: var(--ink3); }
+  .ibtext { margin-top: 3px; font-size: 14px; color: var(--ink); }
+  .ibtitle { margin-top: 2px; font-size: 13px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ibmore { display: block; margin: 4px auto 6px; }
+  .card.jump { box-shadow: 0 0 0 2px var(--blue); }
+  [id^="m-"] { scroll-margin-top: 70px; }
   /* Notion風のやわらかいラベル */
   .badge { border-radius: 5px; padding: 2px 8px; font-weight: 600; }
   .badge.red { background: #ffe5e3; color: #d70015; }
@@ -490,6 +506,9 @@ const ADMIN_KEY = 'renraku_board_admin', PIN_KEY = 'renraku_board_pin';
 let isAdmin = localStorage.getItem(ADMIN_KEY) === '1';
 let pin = localStorage.getItem(PIN_KEY) || '';
 let lastSync = 0;             // 最後にサーバーから読んだ時刻
+let inbox = null;             // 管理者のトップに出す「返答・質問」（シフトの返事・まだ回答していない質問）
+let inboxMore = false;        // 「返答・質問」を全部出しているか
+let jumpTo = '';              // 「出した連絡」で、この連絡までスクロールする
 let syncing = null;           // 読み込み中の Promise
 const pending = {};           // 送信中の返答（裏の更新で元に戻らないように）
 const emptyCompose = () => (composeOther = false, { id: '', title: '', body: '', store: '全店', important: false, due: '', category: '', reply: '', audience: '全員' });
@@ -627,7 +646,13 @@ if (!inGas && !useApi) {
     const view = area.includes(v) ? v : area[0];
     later({ me: Object.assign({}, m, { area, view, pinAuth: !!m.pin || n === '鈴木' }), notices: data.filter(d => d.from !== n && (d.store === '全店' || d.store.split('、').includes(view))),
       handovers: ho, manuals: man, categories: cats, stores: shops, groups: [{ name: '関東', stores: ['A店', 'B店'] }, { name: '千葉', stores: ['A店'] }],
-      counts: { 'A店': { '店長': 1, '全員': 12 }, 'B店': { '店長': 1, '全員': 10 }, 'C店': { '店長': 1, '全員': 8 }, _sv: [{ name: '山田', store: 'A店', area: ['A店', 'B店'] }, { name: '高木', store: '本部', area: ['B店'] }] } });
+      counts: { 'A店': { '店長': 1, '全員': 12 }, 'B店': { '店長': 1, '全員': 10 }, 'C店': { '店長': 1, '全員': 8 }, _sv: [{ name: '山田', store: 'A店', area: ['A店', 'B店'] }, { name: '高木', store: '本部', area: ['B店'] }] },
+      inbox: m.admin && m.role !== 'スタッフ' ? [
+        { id: data[0].id, title: data[0].title, name: '佐藤', store: 'B店', kind: 'q', status: '質問', note: '', question: 'どの棚に入れればいいですか？', at: '12/21 10:42', ts: 3 },
+        { id: '3', title: '12/23 午後のシフト募集', name: '鈴木', store: 'A店', kind: 'shift', status: '出れる', note: '', question: '', at: '12/21 9:15', ts: 2 },
+        { id: '3', title: '12/23 午後のシフト募集', name: '伊藤', store: 'A店', kind: 'shift', status: '時間指定', note: '15時からなら出れます', question: '', at: '12/20 22:03', ts: 1 },
+        { id: '3', title: '12/23 午後のシフト募集', name: '小林', store: 'B店', kind: 'shift', status: '出れない', note: '', question: '', at: '12/20 18:30', ts: 0 },
+        { id: '3', title: '12/23 午後のシフト募集', name: '高橋', store: 'A店', kind: 'shift', status: '出れる', note: '', question: '', at: '12/20 12:01', ts: 0 }] : null });
   };
   run.getNotices = () => later(data);
   run.getManuals = () => later(man);
@@ -898,7 +923,7 @@ function logout() {
   if (me) localStorage.removeItem(cacheKey());
   [KEY, ADMIN_KEY, PIN_KEY, VIEW_KEY, TOKEN_KEY].forEach(k => localStorage.removeItem(k));
   isAdmin = false; pin = ''; lastSync = 0; viewStore = ''; myInfo = null; counts = null; token = '';
-  categories = []; storeList = []; allNotices = null;
+  categories = []; storeList = []; allNotices = null; inbox = null;
   showLogin();
 }
 
@@ -907,7 +932,7 @@ function setMe(staff) { applyMe(staff.find(s => s.name === me)); }
 function applyMe(mine) {
   isAdmin = !!(mine && mine.admin);
   localStorage.setItem(ADMIN_KEY, isAdmin ? '1' : '0');
-  if (!isAdmin) { pin = ''; localStorage.removeItem(PIN_KEY); allNotices = null; }
+  if (!isAdmin) { pin = ''; localStorage.removeItem(PIN_KEY); allNotices = null; inbox = null; }
 }
 
 /* ---- 端末に前回のデータを残しておき、開いたらすぐ表示する ---- */
@@ -921,13 +946,14 @@ function loadCache() {
     myInfo = c.myInfo || null; counts = c.counts || null;
     if (c.view && c.view !== viewStore) { notices = handovers = manuals = null; return false; } // 別の店舗のデータは使わない
     if (isAdmin && c.allNotices) allNotices = c.allNotices;
+    if (isAdmin && c.inbox) inbox = c.inbox;
     return true;
   } catch (e) { return false; }
 }
 function saveCache() {
   try {
     localStorage.setItem(cacheKey(), JSON.stringify({ notices, handovers, manuals, myInfo, counts, view: viewStore,
-      categories, stores: storeList, groups: storeGroups, allNotices: isAdmin ? allNotices : null }));
+      categories, stores: storeList, groups: storeGroups, allNotices: isAdmin ? allNotices : null, inbox: isAdmin ? inbox : null }));
   } catch (e) { /* 容量オーバーなどは無視 */ }
 }
 
@@ -959,7 +985,7 @@ function refresh() {
   if (syncing) return syncing;
   syncEl.textContent = '更新中…';
   const asked = viewStore;
-  const p = syncing = call('init', me, viewStore)
+  const p = syncing = call('init', me, viewStore, isAdmin ? pin : '')
     .then(d => {
       if (asked !== viewStore) return; // 読み込み中に店舗を切り替えたら、古い店舗の結果は捨てる
       applyMe(d.me);
@@ -971,6 +997,7 @@ function refresh() {
       if (d.stores) storeList = d.stores;
       if (d.groups) storeGroups = d.groups;
       if (d.counts) counts = d.counts;
+      inbox = d.inbox || null;
       renderWho();
       applyPending();
       lastSync = Date.now();
@@ -1187,6 +1214,7 @@ function renderNotices() {
       el('a', { class: 'btn line', target: '_blank', rel: 'noopener',
         href: 'https://line.me/R/share?text=' + encodeURIComponent(lineNoticeText()) },
         'LINEで知らせる')),
+    inboxBox(),
     (roles.length > 1 || hasImp) && el('div', { class: 'filters tiles' }, chip('', 'すべて'), hasImp && chip('!', '重要'),
       roles.length > 1 && roles.map(r => chip(r, r === 'その他' ? r : r + 'から'))),
     el('div', { class: 'tabs' },
@@ -1201,6 +1229,38 @@ function renderNotices() {
     tab === 'past' && el('div', { class: 'note' }, '期限が過ぎた連絡です。ふだんの一覧には出ません（確認・質問は今まで通りできます）'),
     list.length ? list.map(noticeCard)
       : el('div', { class: 'empty' }, tab === 'todo' ? '未確認の連絡はありません。おつかれさまです！' : 'まだありません'));
+}
+
+/**
+ * 管理者のトップ：シフト募集への返事と、まだ回答していない質問（新しい順）。
+ * タップすると「出した連絡」のその連絡へ移る（そこで回答できる）
+ */
+const INBOX_SHOW = 3;
+function inboxBox() {
+  if (!isAdmin || !inbox || !inbox.length) return null;
+  const qn = inbox.filter(x => x.kind === 'q').length;
+  const list = inboxMore ? inbox : inbox.slice(0, INBOX_SHOW);
+  const label = { '出れる': ['green', '出れる'], '時間指定': ['blue', '時間指定'], '出れない': ['gray', '出れない'] };
+  const row = x => {
+    const [cls, text] = x.kind === 'q' ? ['yellow', '質問'] : label[x.status] || ['gray', x.status];
+    return el('button', { class: 'ibrow', onclick: () => openInbox(x) },
+      el('div', { class: 'ibtop' }, el('span', { class: 'badge ' + cls }, text),
+        el('b', {}, x.name), el('span', { class: 'ibst' }, x.store), el('span', { class: 'ibat' }, x.at)),
+      (x.note || x.question) && el('div', { class: 'ibtext' }, x.kind === 'q' ? '「' + (x.question || 'コメントなし') + '」' : x.note),
+      el('div', { class: 'ibtitle' }, x.title));
+  };
+  return el('div', { class: 'inbox' },
+    el('div', { class: 'ibhead' }, '返答・質問',
+      qn > 0 && el('span', { class: 'badge yellow' }, '未回答の質問 ' + qn),
+      el('small', {}, 'シフトの返事は3日分')),
+    list.map(row),
+    inbox.length > INBOX_SHOW && el('button', { class: 'linkbtn ibmore', onclick: () => { inboxMore = !inboxMore; render(); } },
+      inboxMore ? '少なくする' : 'あと' + (inbox.length - INBOX_SHOW) + '件を見る'));
+}
+function openInbox(x) {
+  jumpTo = x.id; manageMine = false; managePast = false;
+  if (x.kind === 'q') { answerOpen = x.id + '|' + x.name; answerText = ''; }
+  go('manage');
 }
 
 /* ---- 連絡を作る（管理者だけ） ---- */
@@ -1536,6 +1596,7 @@ function answerBox(n, r) {
     try {
       allNotices = await call('answerQuestion', me, pin, n.id, r.name, answerText);
       answerOpen = ''; answerText = '';
+      if (inbox) inbox = inbox.filter(x => !(x.kind === 'q' && x.id === n.id && x.name === r.name));
       notice = r.name + ' さんに回答しました。'; error = ''; saveCache();
     } catch (e) { error = handleAdminError(e); notice = ''; }
     busy = false; render(); window.scrollTo(0, 0);
@@ -1617,7 +1678,7 @@ function renderManage() {
     el('div', { class: 'note' }, managePast
       ? '期限が過ぎた連絡です。スタッフのふだんの一覧からは外れています（期限を延ばすと戻ります）'
       : '新しい順です。連絡ごとに、だれが読んだか・まだの人が名前で分かります'),
-    list.length ? list.map(n => el('div', { class: 'card' + (n.important ? ' important' : '') },
+    list.length ? list.map(n => el('div', { class: 'card' + (n.important ? ' important' : '') + (jumpTo === n.id ? ' jump' : ''), id: 'm-' + n.id },
       cardHead(n),
       el('div', { class: 'badges' },
         n.important && el('span', { class: 'badge red' }, '重要'),
@@ -1637,6 +1698,9 @@ function renderManage() {
         } }, '編集'),
         el('button', { class: 'btn del', disabled: busy, onclick: () => removeNotice(n) }, '削除'))))
       : el('div', { class: 'empty' }, manageMine && hasMine ? 'まだ出した連絡はありません' : '掲載中の連絡はありません'));
+  // トップの「返答・質問」から来たときは、その連絡まで動かす
+  const target = jumpTo && document.getElementById('m-' + jumpTo);
+  if (target) { setTimeout(() => target.scrollIntoView({ block: 'start' }), 0); if (allNotices) setTimeout(() => { jumpTo = ''; }, 3000); }
 }
 
 /* ---- 申し送り ---- */
@@ -1724,13 +1788,13 @@ function renderManuals() {
 if (me) { loadCache(); go('notice'); } else showLogin();
 </script>
 <!-- 画面のファイルを変えて本番に出すときは、下の ?v= の数字を全部そろえて新しくする（スマホに古いファイルが残らないように） -->
-<script src="tasks.js?v=2026121405"></script>
-<script src="daily.js?v=2026121405"></script>
-<script src="push-config.js?v=2026121405"></script>
-<script src="push.js?v=2026121405"></script>
-<script src="pin.js?v=2026121405"></script>
-<script src="staff.js?v=2026121405"></script>
-<script src="settings.js?v=2026121405"></script>
-<script src="updates.js?v=2026121405"></script>
+<script src="tasks.js?v=2026122101"></script>
+<script src="daily.js?v=2026122101"></script>
+<script src="push-config.js?v=2026122101"></script>
+<script src="push.js?v=2026122101"></script>
+<script src="pin.js?v=2026122101"></script>
+<script src="staff.js?v=2026122101"></script>
+<script src="settings.js?v=2026122101"></script>
+<script src="updates.js?v=2026122101"></script>
 </body>
 </html>
