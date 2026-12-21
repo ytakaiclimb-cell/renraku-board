@@ -46,6 +46,7 @@ function lineSumLog_(src, message) {
 
 /* LINE取込.gs から呼ばれる（グループの許可は確認済み） */
 function lineSumHandle_(ev, msg, src, g) {
+  if (g.dm) { lineReply_(ev.replyToken, '要約は、グループのトークで使えます。'); return; }
   if (!g.summary) {
     lineReply_(ev.replyToken, 'このグループは要約を使う設定になっていません。管理者が「' + LINE_GROUP_SHEET + '」シートの「要約」に ○ を付けると、その後の会話から要約できます。');
     return;

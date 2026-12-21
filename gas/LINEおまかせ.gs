@@ -42,21 +42,21 @@ const LINE_AI_SCHEMA = {
 /* 文を決まった言葉に直す。{ text: '決まった言葉' } か { reply: 'そのまま返す文' } を返す */
 function lineAiRoute_(text, g, who) {
   const key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
-  if (!key || !String(text).trim()) return { reply: lineHelp_() };
+  if (!key || !String(text).trim()) return { reply: lineHelp_(g) };
   if (typeof lineSumCount_ === 'function' && !lineSumCount_()) {
-    return { reply: '今日はAIを使える回数の上限に達しました。決まった言葉なら使えます。\n\n' + lineHelp_() };
+    return { reply: '今日はAIを使える回数の上限に達しました。決まった言葉なら使えます。\n\n' + lineHelp_(g) };
   }
   const now = new Date();
   const today = Utilities.formatDate(now, LINE_TZ, 'yyyy-MM-dd') + '（' + '月火水木金土日'.charAt(+Utilities.formatDate(now, LINE_TZ, 'u') - 1) + '曜日）';
   const can = ['task_add', 'task_list', 'task_status']
     .concat(typeof lineCalCommand_ === 'function' ? ['event_add', 'event_list'] : [])
-    .concat(typeof lineSumCommand_ === 'function' ? ['summary'] : [])
+    .concat(typeof lineSumCommand_ === 'function' && !g.dm ? ['summary'] : [])
     .concat(typeof lineRemindCommand_ === 'function' ? ['remind_add', 'remind_list', 'remind_cancel'] : [])
     .concat(typeof lineListCommand_ === 'function' ? ['list_add', 'list_show', 'list_done', 'list_delete'] : []);
   const system = [
     'あなたは店舗のLINEグループにいるボット「D-BOT」です。店員からの頼みを読み、するべきことを1つ選んでJSONで返します。',
     '今日は ' + today + '、時間帯は日本時間です。送った人は「' + (who || '不明') + '」です。',
-    'グループ名：' + (g.name || '不明'),
+    g.dm ? 'ここは送った人とD-BOTの1対1のトークです。担当が書かれていないタスクは、送った人のタスクにします（assignees に送った人の名前）。' : 'グループ名：' + (g.name || '不明'),
     '',
     '使えるaction（このグループで使えるのは ' + can.concat(['reply']).join('、') + ' だけ）：',
     '・task_add：だれかに仕事を頼む・振る。title＝短い題名（必須）、assignees＝担当の名前（「さん」は付けない。「私に」なら送った人の名前、なければ空）、due＝期限 yyyy-MM-dd（なければ空）、body＝詳しい内容（なければ空）',
@@ -99,23 +99,23 @@ function lineAiRoute_(text, g, who) {
   try { body = JSON.parse(res.getContentText()); } catch (e) { /* 下で失敗として扱う */ }
   if (code !== 200) {
     lineTrace_('AIへの問い合わせ失敗：' + code + ' ' + ((body.error && body.error.type) || ''));
-    if (code === 400 && /credit|balance/i.test(res.getContentText())) return { reply: 'AIが使えません（Claudeの残高が足りません）。決まった言葉なら使えます。\n\n' + lineHelp_() };
-    return { reply: 'うまく読み取れませんでした（エラー ' + code + '）。決まった言葉で送ってください。\n\n' + lineHelp_() };
+    if (code === 400 && /credit|balance/i.test(res.getContentText())) return { reply: 'AIが使えません（Claudeの残高が足りません）。決まった言葉なら使えます。\n\n' + lineHelp_(g) };
+    return { reply: 'うまく読み取れませんでした（エラー ' + code + '）。決まった言葉で送ってください。\n\n' + lineHelp_(g) };
   }
   if (body.usage) lineTrace_('AI使用量：入力 ' + body.usage.input_tokens + ' / 出力 ' + body.usage.output_tokens);
   if (body.stop_reason === 'refusal') return { reply: 'その頼みには答えられません。' };
   let a;
   try { a = JSON.parse((body.content || []).filter(b => b.type === 'text').map(b => b.text).join('')); }
-  catch (e) { return { reply: 'うまく読み取れませんでした。決まった言葉で送ってください。\n\n' + lineHelp_() }; }
+  catch (e) { return { reply: 'うまく読み取れませんでした。決まった言葉で送ってください。\n\n' + lineHelp_(g) }; }
   lineTrace_('AIの判断：' + a.action);
-  return lineAiToCommand_(a, can);
+  return lineAiToCommand_(a, can, g);
 }
 
 /* AIの答えを、決まった言葉の文にする（そのあとは、いつもの仕組みで読み直して確かめる） */
-function lineAiToCommand_(a, can) {
+function lineAiToCommand_(a, can, g) {
   const one = s => String(s || '').replace(/[\r\n]+/g, ' ').trim();
   const multi = s => String(s || '').replace(/\r/g, '').trim();
-  if (a.action !== 'reply' && can.indexOf(a.action) < 0) return { reply: 'このグループでは、その機能はまだ使えません。\n\n' + lineHelp_() };
+  if (a.action !== 'reply' && can.indexOf(a.action) < 0) return { reply: 'このグループでは、その機能はまだ使えません。\n\n' + lineHelp_(g) };
   switch (a.action) {
     case 'task_add': {
       if (!one(a.title)) break;
@@ -168,7 +168,7 @@ function lineAiToCommand_(a, can) {
       return { text: 'リスト削除：' + name };
     }
     case 'reply':
-      return { reply: multi(a.reply).slice(0, 1000) || lineHelp_() };
+      return { reply: multi(a.reply).slice(0, 1000) || lineHelp_(g) };
   }
-  return { reply: '必要なことが足りないようです。もう少し詳しく送ってください。\n\n' + lineHelp_() };
+  return { reply: '必要なことが足りないようです。もう少し詳しく送ってください。\n\n' + lineHelp_(g) };
 }

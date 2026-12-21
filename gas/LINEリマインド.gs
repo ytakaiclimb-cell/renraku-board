@@ -47,9 +47,9 @@ function lineRemindHandle_(ev, msg, src, g) {
     sh.appendRow([no, src.groupId, g.name || '', p.at, lineSafe_(p.title), who ? who.name : '', '待ち', new Date()]);
   } finally { lock.releaseLock(); }
   lineTrace_('→ リマインドを登録：番号 ' + no);
-  const cnt = lineGet_('/group/' + src.groupId + '/members/count');
-  lineReply_(ev.replyToken, lineRemindWhen_(p.at) + ' に、このグループへお知らせします：' + p.title + '（番号 ' + no + '）'
-    + (cnt && cnt.count ? '\n※ お知らせはLINEの無料通数を使います（このグループは ' + cnt.count + '人なので、1回で' + cnt.count + '通）' : ''));
+  const cnt = g.dm ? { count: 1 } : lineGet_('/group/' + src.groupId + '/members/count');
+  lineReply_(ev.replyToken, lineRemindWhen_(p.at) + (g.dm ? ' に、ここへお知らせします：' : ' に、このグループへお知らせします：') + p.title + '（番号 ' + no + '）'
+    + (cnt && cnt.count ? '\n※ お知らせはLINEの無料通数を使います（' + (g.dm ? '1回で1通' : 'このグループは ' + cnt.count + '人なので、1回で' + cnt.count + '通') + '）' : ''));
 }
 
 /* 「リマインド：〜」を {at: Date, title} にする。時刻がなければ朝9時 */
@@ -118,7 +118,7 @@ function lineRemindTick() {
     const now = new Date();
     v.forEach((r, i) => {
       if (r[6] !== '待ち' || !(r[3] instanceof Date) || r[3] > now) return;
-      const text = '【リマインド】' + String(r[4]).replace(/^'/, '') + (r[5] ? '\n（' + r[5] + 'さんの登録）' : '');
+      const text = '【リマインド】' + String(r[4]).replace(/^'/, '') + (r[5] && /^C/.test(String(r[1])) ? '\n（' + r[5] + 'さんの登録）' : '');
       const res = UrlFetchApp.fetch(LINE_API + '/message/push', {
         method: 'post', contentType: 'application/json', muteHttpExceptions: true,
         headers: { Authorization: 'Bearer ' + lineToken_(), 'X-Line-Retry-Key': Utilities.getUuid() },

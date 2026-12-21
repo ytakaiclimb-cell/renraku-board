@@ -80,44 +80,56 @@ function lineHandleEvent_(ev) {
   const src = ev.source || {};
   lineTrace_('届いた：' + ev.type + ' / ' + src.type + ' / 発言者ID' + (src.userId ? 'あり' : 'なし')
     + (ev.message && ev.message.type === 'text' ? ' / 「' + String(ev.message.text).slice(0, 15) + '」' : ''));
-  if (src.type !== 'group' || !src.groupId) return;            // グループ以外（1対1など）は使わない
+  // 1対1のトーク：その人だけの場所として、グループと同じ仕組みで動かす（宛先＝その人のID）
+  const dm = src.type === 'user' && !!src.userId;
+  if (dm) {
+    src.groupId = src.userId;
+    if (ev.type === 'follow') {
+      const g = lineDmInfo_(src.userId);
+      lineReply_(ev.replyToken, g.allowed ? 'D-BOTです。ここは' + g.name + 'の場所です。ほかの人には見えません。\n\n' + lineHelp_(g) : lineDmDenied_());
+      return;
+    }
+  } else if (src.type !== 'group' || !src.groupId) return;      // トークルーム（複数人トーク）は使わない
 
-  if (ev.type === 'join') {
+  if (!dm && ev.type === 'join') {
     const g = lineGroupInfo_(src.groupId, true);
     if (!g.allowed) lineReply_(ev.replyToken, 'このグループはまだ連絡ボードにつながっていません。管理者が「' + LINE_GROUP_SHEET + '」シートの「使う」に ○ を付けると、「タスク：〜」の発言を登録します。');
     return;
   }
-  if (ev.type === 'leave') { lineMarkLeft_(src.groupId); return; }
+  if (!dm && ev.type === 'leave') { lineMarkLeft_(src.groupId); return; }
+  const ctx = () => dm ? lineDmInfo_(src.userId) : lineGroupInfo_(src.groupId, true);
   if (ev.type !== 'message' || !ev.message || ev.message.type !== 'text') return;
 
   // 頭の「@D-BOT」は取ってから見る
   let msg = lineStripSelf_(ev.message);
   let cmd = lineCmdOf_(msg.text);
   // 要約用に会話を残す（「要約」が ○ のグループだけ。要約の頼みそのものは残さない）
-  if (typeof lineSumLog_ === 'function' && cmd !== 'sum') { try { lineSumLog_(src, ev.message); } catch (e) { lineTrace_('会話を残せない：' + e); } }
+  if (!dm && typeof lineMorningCommand_ === 'function') { try { lineSeen_(src); } catch (e) { lineTrace_('名簿に残せない：' + e); } }
+  if (!dm && typeof lineSumLog_ === 'function' && cmd !== 'sum') { try { lineSumLog_(src, ev.message); } catch (e) { lineTrace_('会話を残せない：' + e); } }
   if (!cmd) {
-    const called = ((ev.message.mention && ev.message.mention.mentionees) || []).some(m => m.isSelf);
+    const called = dm || ((ev.message.mention && ev.message.mention.mentionees) || []).some(m => m.isSelf);
     if (!called) { lineTrace_('→ 決まった言葉で始まらないので拾わない'); return; }
-    const g0 = lineGroupInfo_(src.groupId, true);
-    if (!g0.allowed) { lineTrace_('→ このグループは「使う」が ○ になっていない'); return; }
+    const g0 = ctx();
+    if (!g0.allowed) { lineTrace_('→ 使えない（グループの ○ がない／1対1で名簿にない）'); if (dm) lineReply_(ev.replyToken, lineDmDenied_()); return; }
     // 「@D-BOT」と呼ばれたのに決まった言葉がない：AIが使えれば読み替える。使えなければ使い方を返す（返事は無料）
-    if (typeof lineAiRoute_ !== 'function') { lineTrace_('→ 呼ばれたので使い方を返す'); lineReply_(ev.replyToken, lineHelp_()); return; }
+    if (typeof lineAiRoute_ !== 'function') { lineTrace_('→ 呼ばれたので使い方を返す'); lineReply_(ev.replyToken, lineHelp_(g0)); return; }
     const me0 = linePerson_(src.groupId, src.userId);
     const r = lineAiRoute_(lineResolveMentions_(msg, src.groupId), g0, me0 && me0.name);
     if (r.reply) { lineTrace_('→ AIが返事'); lineReply_(ev.replyToken, r.reply); return; }
     msg = { type: 'text', text: r.text, mention: { mentionees: [] } };
     cmd = lineCmdOf_(msg.text);
     lineTrace_('→ AIが読み替え：「' + r.text.slice(0, 30) + '」');
-    if (!cmd) { lineReply_(ev.replyToken, 'うまく読み取れませんでした。\n\n' + lineHelp_()); return; }
+    if (!cmd) { lineReply_(ev.replyToken, 'うまく読み取れませんでした。\n\n' + lineHelp_(g0)); return; }
   }
 
-  const g = lineGroupInfo_(src.groupId, true);
-  if (!g.allowed) { lineTrace_('→ このグループは「使う」が ○ になっていない'); return; }
+  const g = ctx();
+  if (!g.allowed) { lineTrace_('→ 使えない（グループの ○ がない／1対1で名簿にない）'); if (dm) lineReply_(ev.replyToken, lineDmDenied_()); return; }
 
   if (cmd === 'cal') { lineCalHandle_(ev, msg, src, g); return; }
   if (cmd === 'sum') { lineSumHandle_(ev, msg, src, g); return; }
   if (cmd === 'remind') { lineRemindHandle_(ev, msg, src, g); return; }
   if (cmd === 'lst') { lineListHandle_(ev, msg, src, g); return; }
+  if (cmd === 'morning') { lineMorningHandle_(ev, msg, src, g); return; }
 
   if (cmd !== 'add') {
     const me = linePerson_(src.groupId, src.userId);
@@ -140,6 +152,7 @@ function lineHandleEvent_(ev) {
   if (parsed.error) { lineReply_(ev.replyToken, parsed.error); return; }
   const names = lineResolveNames_(parsed.to, lineStaff_());
   parsed.to = names.names;
+  if (dm && !parsed.to.length && !unknownWho) parsed.to = [who.name];     // 1対1で担当がなければ自分のタスク
 
   const res = lineAddTask_(parsed, who, g);
   if (res.error) { lineTrace_('→ 登録できない：' + res.error); lineReply_(ev.replyToken, res.error); return; }
@@ -166,22 +179,56 @@ function lineCmdOf_(text) {
     : typeof lineCalCommand_ === 'function' && lineCalCommand_(text) ? 'cal'
     : typeof lineSumCommand_ === 'function' && lineSumCommand_(text) ? 'sum'
     : typeof lineRemindCommand_ === 'function' && lineRemindCommand_(text) ? 'remind'
-    : typeof lineListCommand_ === 'function' && lineListCommand_(text) ? 'lst' : '';
+    : typeof lineListCommand_ === 'function' && lineListCommand_(text) ? 'lst'
+    : typeof lineMorningCommand_ === 'function' && lineMorningCommand_(text) ? 'morning' : '';
 }
 
 /* 「@D-BOT」だけで呼ばれたときの使い方 */
-function lineHelp_() {
+function lineHelp_(g) {
+  const dm = g && g.dm;
   const t = ['D-BOTの使い方',
-    'タスク：〇〇 担当：鈴木 期限：12/20',
+    'タスク：〇〇 担当：鈴木 期限：12/20' + (dm ? '（担当なし＝自分）' : ''),
     'タスク一覧',
     '完了：番号 ひとこと報告',
     '対応中：番号'];
   if (typeof lineCalCommand_ === 'function') t.push('予定：12/20 10時 棚卸', '今日の予定／明日の予定／今週の予定／予定一覧');
-  if (typeof lineSumCommand_ === 'function') t.push('要約／今日の要約／昨日の要約／今週の要約');
+  if (!dm && typeof lineSumCommand_ === 'function') t.push('要約／今日の要約／昨日の要約／今週の要約');
   if (typeof lineRemindCommand_ === 'function') t.push('リマインド：12/20 9時 棚卸の準備（30分後 も可）', 'リマインド一覧／リマインド取消：番号');
   if (typeof lineListCommand_ === 'function') t.push('リスト：買い物 牛乳、卵', 'リスト：買い物（見る）／リスト一覧／リスト済：買い物 1');
-  if (typeof lineAiRoute_ === 'function' && PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY')) t.push('', '「@D-BOT」を付ければ、ふつうの文でも頼めます', '例）@D-BOT 鈴木さんに明日までにPOPの貼りかえお願い');
+  if (typeof lineMorningCommand_ === 'function') t.push('朝のまとめ（今すぐ見る）' + (dm ? '／朝のまとめ：オン・オフ（毎朝届く）' : ''));
+  if (typeof lineAiRoute_ === 'function' && PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY')) {
+    t.push('', dm ? 'ふつうの文でも頼めます' : '「@D-BOT」を付ければ、ふつうの文でも頼めます',
+      '例）' + (dm ? '' : '@D-BOT ') + '明日9時に発注の締めを教えて');
+  }
   return t.join('\n');
+}
+
+/* 許可したグループで話した人を、「LINE名簿」に「このグループにいる」と残す（朝のまとめで使う。6時間に1回だけ確かめる） */
+function lineSeen_(src) {
+  if (!src.userId) return;
+  const cache = CacheService.getScriptCache();
+  const ck = 'lineseen_' + src.groupId.slice(-10) + src.userId.slice(-10);
+  if (cache.get(ck)) return;
+  cache.put(ck, '1', 21600);
+  if (lineGroupInfo_(src.groupId, false).allowed) linePerson_(src.groupId, src.userId);
+}
+
+/* 1対1のトークで使える人か。「LINE名簿」の「ボードの名前」に、在籍している人の名前が入っている人だけ */
+function lineDmInfo_(userId) {
+  lineDmInfo_.cache = lineDmInfo_.cache || {};
+  if (lineDmInfo_.cache[userId]) return lineDmInfo_.cache[userId];
+  let board = '';
+  const sh = lineSheet_(LINE_PEOPLE_SHEET, ['LINEのユーザーID', 'LINEの名前', 'ボードの名前', '最初に見た日']);
+  const row = sh.getDataRange().getValues().slice(1).find(r => String(r[0]) === userId);
+  if (row) board = String(row[2] || '').trim();
+  else linePerson_(userId, userId);                                     // 名簿に1行足しておく（管理者が名前を入れられるように）
+  const staff = lineStaff_();
+  const ok = !!board && staff.some(n => lineNorm_(n) === lineNorm_(board));
+  return (lineDmInfo_.cache[userId] = { id: userId, name: (board || 'あなた') + 'さん', allowed: ok, summary: false, dm: true });
+}
+
+function lineDmDenied_() {
+  return 'このアカウントは、お店のスタッフ専用です。使うには、管理者に「' + LINE_PEOPLE_SHEET + '」シートの「ボードの名前」を入れてもらってください。';
 }
 
 /* ================= 一覧と完了報告 ================= */
@@ -464,7 +511,7 @@ function lineGroupInfo_(groupId, addIfMissing) {
   for (let i = 1; i < v.length; i++) {
     if (String(v[i][0]) === groupId) {
       const yes = x => /^(○|◯|〇|はい|true|TRUE|使う)$/.test(String(x == null ? '' : x).trim());
-      return { id: groupId, name: String(v[i][1] || ''), allowed: yes(v[i][2]), summary: yes(v[i][5]) };
+      return { id: groupId, name: String(v[i][1] || ''), allowed: yes(v[i][2]), summary: yes(v[i][5]), morning: yes(v[i][6]) };
     }
   }
   if (!addIfMissing) return { id: groupId, name: '', allowed: false };
@@ -491,18 +538,24 @@ function lineMarkLeft_(groupId) {
    分からなければ null */
 function linePerson_(groupId, userId) {
   if (!userId) return null;
-  const prof = lineGet_('/group/' + groupId + '/member/' + userId + '/profile') || lineGet_('/profile/' + userId);
+  const inGroup = groupId && groupId !== userId;
+  const prof = (inGroup && lineGet_('/group/' + groupId + '/member/' + userId + '/profile')) || lineGet_('/profile/' + userId);
   const lineName = prof && prof.displayName ? prof.displayName : '';
   const sh = lineSheet_(LINE_PEOPLE_SHEET, ['LINEのユーザーID', 'LINEの名前', 'ボードの名前', '最初に見た日']);
   const v = sh.getDataRange().getValues();
   for (let i = 1; i < v.length; i++) {
     if (String(v[i][0]) === userId) {
       if (lineName && String(v[i][1]) !== lineName) sh.getRange(i + 1, 2).setValue(lineName);
+      if (inGroup && String(v[i][4] || '').indexOf(groupId) < 0) {          // どのグループにいるか（朝のまとめで使う）
+        if (String(sh.getRange(1, 5).getValue()) === '') sh.getRange(1, 5).setValue('グループ');
+        sh.getRange(i + 1, 5).setValue((v[i][4] ? v[i][4] + ',' : '') + groupId);
+      }
       const name = String(v[i][2] || '').trim() || lineMatchName_(lineName || String(v[i][1]), lineStaff_()) || lineName;
       return name ? { id: userId, name } : null;
     }
   }
-  sh.appendRow([userId, lineName || '（LINEが名前を教えてくれない）', '', Utilities.formatDate(new Date(), LINE_TZ, 'yyyy-MM-dd HH:mm')]);
+  if (inGroup && String(sh.getRange(1, 5).getValue()) === '') sh.getRange(1, 5).setValue('グループ');
+  sh.appendRow([userId, lineName || '（LINEが名前を教えてくれない）', '', Utilities.formatDate(new Date(), LINE_TZ, 'yyyy-MM-dd HH:mm'), inGroup ? groupId : '']);
   const name = lineMatchName_(lineName, lineStaff_()) || lineName;
   return name ? { id: userId, name } : null;
 }
