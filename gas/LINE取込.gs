@@ -109,8 +109,9 @@ function lineHandleEvent_(ev) {
     const text = msg.text.replace(typedRe, ''), cut = msg.text.length - text.length;
     msg = { type: 'text', text, mention: { mentionees: ((msg.mention && msg.mention.mentionees) || []).filter(m => m.index >= cut).map(m => Object.assign({}, m, { index: m.index - cut })) } };
   }
-  let cmd = lineCmdOf_(msg.text);
   const called = dm || typedCall || ((ev.message.mention && ev.message.mention.mentionees) || []).some(m => m.isSelf);
+  if (called) msg = Object.assign({}, msg, { text: lineLooseColon_(msg.text) });   // 呼ばれたときは「：」なしでも読む
+  let cmd = lineCmdOf_(msg.text);
   // グループでは「@D-BOT」が付いた発言だけに反応する（LINE_NEED_CALL を off にすると、決まった言葉だけでも反応）
   const needCall = !dm && String(PropertiesService.getScriptProperties().getProperty('LINE_NEED_CALL') || 'on').toLowerCase() !== 'off';
   // 要約用に会話を残す（「要約」が ○ のグループだけ。要約の頼みそのものは残さない）
@@ -192,6 +193,16 @@ function lineBotNames_() {
     if (n) names.unshift(esc(n));
   } catch (e) { /* 名前が取れなくても、よくある打ち方で見る */ }
   return names;
+}
+
+/* 「タスク 発注 担当 鈴木」を「タスク：発注 担当：鈴木」にする（空白1文字を「：」に置きかえるので、文字の位置はずれない） */
+function lineLooseColon_(text) {
+  const KW = 'リスト(?:済み?|完了|消す|チェック|削除|全部消す)|リマインド(?:取消|取り消し|削除|中止)|リマインド|リスト|タスク|完了|対応中|予定|朝の?まとめ';
+  let t = String(text || '').replace(new RegExp('^(\\s*(?:' + KW + '))[ \\t　](?![\\s　]*(?:一覧[\\s　]*$|[：:]))'), '$1：');
+  if (/^\s*(タスク|予定|リマインド)\s*[：:]/.test(t)) {
+    t = t.replace(/([\s　](?:担当|期限|内容|詳細|場所))[ \t　](?=[^\s　：:])/g, '$1：');
+  }
+  return t;
 }
 
 /* 決まった言葉のどれか。'add' / 'status' / 'list' / 'cal' / 'sum' / '' */
