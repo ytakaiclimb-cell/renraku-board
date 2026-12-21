@@ -102,12 +102,19 @@ function lineHandleEvent_(ev) {
 
   // 頭の「@D-BOT」は取ってから見る
   let msg = lineStripSelf_(ev.message);
+  // 候補から選ばずに「@D-BOT」と手で打った場合も、呼ばれたことにする
+  const typedRe = new RegExp('^\\s*[@＠]\\s*(' + lineBotNames_().join('|') + ')[\\s　:：,、]*', 'i');
+  const typedCall = typedRe.test(msg.text);
+  if (typedCall) {
+    const text = msg.text.replace(typedRe, ''), cut = msg.text.length - text.length;
+    msg = { type: 'text', text, mention: { mentionees: ((msg.mention && msg.mention.mentionees) || []).filter(m => m.index >= cut).map(m => Object.assign({}, m, { index: m.index - cut })) } };
+  }
   let cmd = lineCmdOf_(msg.text);
   // 要約用に会話を残す（「要約」が ○ のグループだけ。要約の頼みそのものは残さない）
   if (!dm && typeof lineMorningCommand_ === 'function') { try { lineSeen_(src); } catch (e) { lineTrace_('名簿に残せない：' + e); } }
   if (!dm && typeof lineSumLog_ === 'function' && cmd !== 'sum') { try { lineSumLog_(src, ev.message); } catch (e) { lineTrace_('会話を残せない：' + e); } }
   if (!cmd) {
-    const called = dm || ((ev.message.mention && ev.message.mention.mentionees) || []).some(m => m.isSelf);
+    const called = dm || typedCall || ((ev.message.mention && ev.message.mention.mentionees) || []).some(m => m.isSelf);
     if (!called) { lineTrace_('→ 決まった言葉で始まらないので拾わない'); return; }
     const g0 = ctx();
     if (!g0.allowed) { lineTrace_('→ 使えない（グループの ○ がない／1対1で名簿にない）'); if (dm) lineReply_(ev.replyToken, lineDmDenied_()); return; }
@@ -169,6 +176,19 @@ function lineHandleEvent_(ev) {
   } else if (names.unknown.length || whoNote) {
     lineReply_(ev.replyToken, ((names.unknown.length ? '※「' + names.unknown.join('」「') + '」はボードの名前と合わないため、その人の画面には出ません' : '') + whoNote).trim());
   }
+}
+
+/* ボットの呼び名（手で打った「@D-BOT」を見分ける）。LINEの表示名と、よくある打ち方 */
+function lineBotNames_() {
+  const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const names = ['D[-ー－‐]?BOT', 'Ｄ[-ー－‐]?ＢＯＴ', 'でぃーぼっと', 'ディーボット'];
+  try {
+    const c = CacheService.getScriptCache();
+    let n = c.get('line_bot_name');
+    if (n === null) { const info = lineGet_('/info'); n = info && info.displayName || ''; c.put('line_bot_name', n, 21600); }
+    if (n) names.unshift(esc(n));
+  } catch (e) { /* 名前が取れなくても、よくある打ち方で見る */ }
+  return names;
 }
 
 /* 決まった言葉のどれか。'add' / 'status' / 'list' / 'cal' / 'sum' / '' */
