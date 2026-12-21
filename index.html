@@ -342,6 +342,15 @@
   .ibtitle { margin-top: 2px; font-size: 13px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ibmore { display: block; margin: 4px auto 6px; }
   .card.jump { box-shadow: 0 0 0 2px var(--blue); }
+  .decided { margin: 10px 0 4px; padding: 8px 10px; border-radius: 10px; background: #ececef; color: var(--ink2); font-size: 14px; font-weight: 600; }
+  .decided.me { background: #e1f6e6; color: #1c7c34; font-size: 15px; }
+  .picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px 0; }
+  .picks .pick { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 18px; padding: 5px 12px; font: inherit; font-size: 14px; text-align: left; }
+  .picks .pick small { display: block; font-size: 12px; color: var(--ink2); }
+  .picks .pick.on { background: #1c7c34; border-color: #1c7c34; color: #fff; font-weight: 700; }
+  .picks .pick.on small { color: #e1f6e6; }
+  html[data-theme=dark] .decided { background: var(--card2); }
+  html[data-theme=dark] .decided.me { background: rgba(48,209,88,.18); color: #5be27f; }
   [id^="m-"] { scroll-margin-top: 70px; }
   /* Notion風のやわらかいラベル */
   .badge { border-radius: 5px; padding: 2px 8px; font-weight: 600; }
@@ -534,7 +543,7 @@ function sortList(list) {
   if (sortBy === 'important') return list.slice().sort((a, b) => (b.important === true) - (a.important === true) || byDue(a, b));
   return list.slice().sort(byDue);
 }
-const isDone = n => n.reply === SHIFT ? ['出れる', '時間指定', '出れない'].includes(n.status) : n.status === '理解';
+const isDone = n => n.reply === SHIFT ? ['出れる', '時間指定', '出れない'].includes(n.status) || n.filled === true : n.status === '理解';
 const REPLY_LABEL = { '出れる': '出れる', '時間指定': '時間指定あり', '出れない': '出れない' };
 let composeOther = false;      // 連絡を出す：担当外の店舗も並べるか
 let compose = emptyCompose();
@@ -679,8 +688,8 @@ if (!inGas && !useApi) {
   run.getStores = () => later(shops);
   run.addStore = (n, p, s) => { if (!shops.includes(s)) shops.push(s); later(shops); };
   run.addCategory = (n, p, c) => { if (!cats.includes(c)) cats.push(c); later(cats); };
-  const all = () => data.map(d => Object.assign({ dueRaw: '', mine: d.from === '山田', canEdit: true }, d, d.reply === SHIFT ? { replies: [
-    { name: '山田', store: 'A店', status: d.status, note: d.note || '' }, { name: '佐藤', store: 'B店', status: '', note: '' }] }
+  const all = () => data.map(d => Object.assign({ dueRaw: '', mine: d.from === '山田', canEdit: true }, d, d.reply === SHIFT ? { decided: (typeof decidedS !== 'undefined' && decidedS[d.id]) || [], replies: [
+    { name: '山田', store: 'A店', status: d.status, note: d.note || '' }, { name: '佐藤', store: 'B店', status: '出れる', note: '' }, { name: '小林', store: 'B店', status: '時間指定', note: '15時から' }] }
     : { reads: [
       { name: '高橋', store: 'A店', state: '未', question: '', answer: '' },
       { name: '佐藤', store: 'B店', role: '店長', state: '質問', question: '何時からですか？', answer: '' },
@@ -690,6 +699,13 @@ if (!inGas && !useApi) {
   run.getAllNotices = () => later(all());
   run.remindNotice = () => later({ people: 1, reached: 1 });
   run.answerQuestion = () => later(all());
+  const decidedS = {};
+  run.decideShift = (n, p, id, who, on) => {
+    const l = decidedS[id] = decidedS[id] || [];
+    if (on && !l.includes(who)) l.push(who);
+    if (!on && l.includes(who)) l.splice(l.indexOf(who), 1);
+    later(all());
+  };
   run.registerPush = () => later(true);
   run.unregisterPush = () => later(true);
   run.editNotice = (n, p, id, x) => { Object.assign(data.find(d => d.id === id), x, { id }); later(all()); };
@@ -847,6 +863,11 @@ function switchStore(v) {
 
 /* ---- 入る画面：店舗を選ぶ → 名前を選ぶ（店舗は端末に覚えておく） ---- */
 let loginStore = localStorage.getItem(STORE_KEY) || '';
+// 店に貼ったQRコード（?store=八千代店）から開いたときは、その店を選んだ状態で始める
+try {
+  const qs = new URLSearchParams(location.search).get('store');
+  if (qs && !localStorage.getItem(KEY)) { loginStore = qs; localStorage.setItem(STORE_KEY, qs); }
+} catch (e) { /* 古いブラウザは何もしない */ }
 let loginName = '';
 
 async function showLogin() {
@@ -924,6 +945,7 @@ function logout() {
   [KEY, ADMIN_KEY, PIN_KEY, VIEW_KEY, TOKEN_KEY].forEach(k => localStorage.removeItem(k));
   isAdmin = false; pin = ''; lastSync = 0; viewStore = ''; myInfo = null; counts = null; token = '';
   categories = []; storeList = []; allNotices = null; inbox = null;
+  setBadge(0);
   showLogin();
 }
 
@@ -1018,10 +1040,19 @@ function renderNav() {
   const todo = notices ? notices.filter(n => !isDone(n) && !isPast(n)).length : 0;
   const item = (key, label, badge) => el('button', { class: view === key ? 'on' : '', 'data-view': key, onclick: () => go(key) },
     label, badge ? el('span', { class: 'count' }, badge) : null);
+  setBadge(me && notices ? todo : 0);
   const items = [item('notice', '連絡', todo), item('handover', '申し送り'), item('manual', 'マニュアル')];
   if (isAdmin) items.splice(1, 0, item('manage', '出した連絡'));
   // 自分で隠した項目（settings.js）は出さない
   nav.replaceChildren(...items.filter(b => !(typeof hiddenItem === 'function' && hiddenItem(b.dataset.view))));
+}
+
+/** ホーム画面のアイコンに、まだ確認していない連絡の数を出す（ホーム画面に追加したときだけ） */
+let lastBadge = -1;
+function setBadge(n) {
+  if (n === lastBadge || !('setAppBadge' in navigator)) return;
+  lastBadge = n;
+  (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
 }
 
 /** 画面を切り替える。手元にデータがあればすぐ表示し、古ければ裏で読み直す */
@@ -1162,6 +1193,12 @@ function noticeCard(n) {
 
 /** シフト募集の返答ボタン：出れる／時間指定あり（時間を書く）／出れない */
 function shiftReply(c, n) {
+  // 決まったとき：自分に決まった／ほかの人で埋まった
+  if (n.chosen) c.append(el('div', { class: 'decided me' }, '✅ あなたに決まりました。よろしくお願いします'));
+  else if (n.filled) {
+    c.append(el('div', { class: 'decided' }, 'このシフトは埋まりました'));
+    if (!['出れる', '時間指定', '出れない'].includes(n.status)) return; // 返事していない人は、もう押さなくていい
+  }
   if (openQ === 't' + n.id) {
     const ta = el('textarea', { placeholder: '出れる時間を書いてください（例：10時〜14時なら出れます）', maxlength: '500' });
     ta.value = n.note || '';
@@ -1557,16 +1594,38 @@ async function removeNotice(n) {
 }
 
 /** シフト募集の返答一覧（管理者用） */
-function replyList(list) {
+function replyList(list, n) {
   const who = s => list.filter(r => r.status === s);
   const names = arr => arr.length ? arr.map(r => r.name).join('、') : '—';
   const time = who('時間指定');
+  const decided = (n && n.decided) || [];
+  // 出れる人・時間指定の人は、押すと「決定」にできる（もう一度押すと取り消し）
+  const pick = r => el('button', { class: 'pick' + (decided.includes(r.name) ? ' on' : ''), disabled: busy, onclick: () => decide(n, r.name, !decided.includes(r.name)) },
+    decided.includes(r.name) ? '✓ ' + r.name + '（決定）' : r.name, r.note ? el('small', {}, r.note) : null);
+  const canPick = n && n.canEdit !== false;
   return el('div', { class: 'replies' },
-    el('div', {}, el('span', { class: 'n', style: 'color:#166534' }, '出れる ' + who('出れる').length), names(who('出れる'))),
+    decided.length > 0 && el('div', { class: 'decided' }, '決定：' + decided.join('、') + '（まだ返事していない人には「埋まりました」と出ます）'),
+    canPick && (who('出れる').length + time.length) > 0 && el('div', { class: 'hint', style: 'margin:0 0 4px' }, '名前を押すと「決定」になり、その人に通知が届きます'),
+    el('div', {}, el('span', { class: 'n', style: 'color:#166534' }, '出れる ' + who('出れる').length),
+      canPick ? el('div', { class: 'picks' }, who('出れる').map(pick)) : names(who('出れる'))),
     el('div', {}, el('span', { class: 'n', style: 'color:#1e40af' }, '時間指定 ' + time.length),
-      time.length ? time.map(r => el('div', { style: 'margin-left:12px' }, r.name + '：' + r.note)) : '—'),
+      canPick ? el('div', { class: 'picks' }, time.map(pick))
+        : time.length ? time.map(r => el('div', { style: 'margin-left:12px' }, r.name + '：' + r.note)) : '—'),
     el('div', {}, el('span', { class: 'n', style: 'color:#4b5563' }, '出れない ' + who('出れない').length), names(who('出れない'))),
     el('div', {}, el('span', { class: 'n', style: 'color:#b91c1c' }, '未返答 ' + who('').length), names(who(''))));
+}
+
+/** シフト募集で、この人に決定する／取り消す */
+async function decide(n, who, on) {
+  if (busy) return;
+  if (!on && !confirm(who + ' さんの決定を取り消しますか？')) return;
+  busy = true; render();
+  try {
+    allNotices = await call('decideShift', me, pin, n.id, who, on);
+    notice = on ? who + ' さんに決定しました。通知を送りました。' : who + ' さんの決定を取り消しました。';
+    error = ''; saveCache();
+  } catch (e) { error = handleAdminError(e); notice = ''; }
+  busy = false; render();
 }
 
 /** 名前を店舗ごとにまとめた名札（店舗が1つだけなら店舗名は出さない） */
@@ -1687,7 +1746,7 @@ function renderManage() {
         n.due && el('span', { class: 'badge gray' }, '期限 ' + n.due)),
       el('h2', {}, n.title),
       el('div', { class: 'snippet' }, n.body),
-      n.replies && replyList(n.replies),
+      n.replies && replyList(n.replies, n),
       n.reads && readList(n.reads, n),
       remindButton(n),
       n.canEdit !== false && el('div', { class: 'actions' },
@@ -1788,13 +1847,13 @@ function renderManuals() {
 if (me) { loadCache(); go('notice'); } else showLogin();
 </script>
 <!-- 画面のファイルを変えて本番に出すときは、下の ?v= の数字を全部そろえて新しくする（スマホに古いファイルが残らないように） -->
-<script src="tasks.js?v=2026122102"></script>
-<script src="daily.js?v=2026122102"></script>
-<script src="push-config.js?v=2026122102"></script>
-<script src="push.js?v=2026122102"></script>
-<script src="pin.js?v=2026122102"></script>
-<script src="staff.js?v=2026122102"></script>
-<script src="settings.js?v=2026122102"></script>
-<script src="updates.js?v=2026122102"></script>
+<script src="tasks.js?v=2026122103"></script>
+<script src="daily.js?v=2026122103"></script>
+<script src="push-config.js?v=2026122103"></script>
+<script src="push.js?v=2026122103"></script>
+<script src="pin.js?v=2026122103"></script>
+<script src="staff.js?v=2026122103"></script>
+<script src="settings.js?v=2026122103"></script>
+<script src="updates.js?v=2026122103"></script>
 </body>
 </html>

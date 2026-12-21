@@ -10,5 +10,7 @@ if (C.firebase) {
   firebase.initializeApp(C.firebase);
   firebase.messaging();
 }
+// 通知が届いたら、ホーム画面のアイコンに印を付ける（数はボードを開いたときに正しく直る）
+self.addEventListener('push', () => { try { if (self.navigator.setAppBadge) self.navigator.setAppBadge().catch(() => {}); } catch (e) {} });
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
