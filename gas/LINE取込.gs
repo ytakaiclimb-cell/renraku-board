@@ -93,7 +93,7 @@ function lineHandleEvent_(ev) {
 
   if (!dm && ev.type === 'join') {
     const g = lineGroupInfo_(src.groupId, true);
-    if (!g.allowed) lineReply_(ev.replyToken, 'このグループはまだ連絡ボードにつながっていません。管理者が「' + LINE_GROUP_SHEET + '」シートの「使う」に ○ を付けると、「タスク：〜」の発言を登録します。');
+    if (!g.allowed) lineReply_(ev.replyToken, 'このグループはまだ連絡ボードにつながっていません。管理者が「' + LINE_GROUP_SHEET + '」シートの「使う」に ○ を付けると、「@D-BOT」を付けた発言に反応します。');
     return;
   }
   if (!dm && ev.type === 'leave') { lineMarkLeft_(src.groupId); return; }
@@ -110,11 +110,14 @@ function lineHandleEvent_(ev) {
     msg = { type: 'text', text, mention: { mentionees: ((msg.mention && msg.mention.mentionees) || []).filter(m => m.index >= cut).map(m => Object.assign({}, m, { index: m.index - cut })) } };
   }
   let cmd = lineCmdOf_(msg.text);
+  const called = dm || typedCall || ((ev.message.mention && ev.message.mention.mentionees) || []).some(m => m.isSelf);
+  // グループでは「@D-BOT」が付いた発言だけに反応する（LINE_NEED_CALL を off にすると、決まった言葉だけでも反応）
+  const needCall = !dm && String(PropertiesService.getScriptProperties().getProperty('LINE_NEED_CALL') || 'on').toLowerCase() !== 'off';
   // 要約用に会話を残す（「要約」が ○ のグループだけ。要約の頼みそのものは残さない）
   if (!dm && typeof lineMorningCommand_ === 'function') { try { lineSeen_(src); } catch (e) { lineTrace_('名簿に残せない：' + e); } }
-  if (!dm && typeof lineSumLog_ === 'function' && cmd !== 'sum') { try { lineSumLog_(src, ev.message); } catch (e) { lineTrace_('会話を残せない：' + e); } }
+  if (!dm && typeof lineSumLog_ === 'function' && !(called && cmd === 'sum')) { try { lineSumLog_(src, ev.message); } catch (e) { lineTrace_('会話を残せない：' + e); } }
+  if (needCall && !called) { lineTrace_('→ 「@D-BOT」が付いていないので拾わない'); return; }
   if (!cmd) {
-    const called = dm || typedCall || ((ev.message.mention && ev.message.mention.mentionees) || []).some(m => m.isSelf);
     if (!called) { lineTrace_('→ 決まった言葉で始まらないので拾わない'); return; }
     const g0 = ctx();
     if (!g0.allowed) { lineTrace_('→ 使えない（グループの ○ がない／1対1で名簿にない）'); if (dm) lineReply_(ev.replyToken, lineDmDenied_()); return; }
@@ -216,6 +219,7 @@ function lineHelp_(g) {
   if (typeof lineRemindCommand_ === 'function') t.push('リマインド：12/20 9時 棚卸の準備（30分後 も可）', 'リマインド一覧／リマインド取消：番号');
   if (typeof lineListCommand_ === 'function') t.push('リスト：買い物 牛乳、卵', 'リスト：買い物（見る）／リスト一覧／リスト済：買い物 1');
   if (typeof lineMorningCommand_ === 'function') t.push('朝のまとめ（今すぐ見る）' + (dm ? '／朝のまとめ：オン・オフ（毎朝届く）' : ''));
+  if (!dm) t.push('', 'グループでは、どれも頭に「@D-BOT」を付けて送ります');
   if (typeof lineAiRoute_ === 'function' && PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY')) {
     t.push('', dm ? 'ふつうの文でも頼めます' : '「@D-BOT」を付ければ、ふつうの文でも頼めます',
       '例）' + (dm ? '' : '@D-BOT ') + '明日9時に発注の締めを教えて');
