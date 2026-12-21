@@ -91,19 +91,24 @@ function lineHandleEvent_(ev) {
   if (ev.type !== 'message' || !ev.message || ev.message.type !== 'text') return;
 
   // 頭の「@D-BOT」は取ってから見る
-  const msg = lineStripSelf_(ev.message);
-  const cmd = /^\s*タスク\s*[：:]/.test(msg.text) ? 'add'
-    : /^\s*(完了|対応中)\s*[：:]/.test(msg.text) ? 'status'
-    : /^\s*タスク\s*一覧\s*$/.test(msg.text) ? 'list'
-    : typeof lineCalCommand_ === 'function' && lineCalCommand_(msg.text) ? 'cal'
-    : typeof lineSumCommand_ === 'function' && lineSumCommand_(msg.text) ? 'sum' : '';
+  let msg = lineStripSelf_(ev.message);
+  let cmd = lineCmdOf_(msg.text);
   // 要約用に会話を残す（「要約」が ○ のグループだけ。要約の頼みそのものは残さない）
   if (typeof lineSumLog_ === 'function' && cmd !== 'sum') { try { lineSumLog_(src, ev.message); } catch (e) { lineTrace_('会話を残せない：' + e); } }
   if (!cmd) {
-    // 「@D-BOT」と呼ばれたのに決まった言葉がないときは、使い方を返す（返事は無料）
     const called = ((ev.message.mention && ev.message.mention.mentionees) || []).some(m => m.isSelf);
-    if (called && lineGroupInfo_(src.groupId, true).allowed) { lineTrace_('→ 呼ばれたので使い方を返す'); lineReply_(ev.replyToken, lineHelp_()); return; }
-    lineTrace_('→ 決まった言葉で始まらないので拾わない'); return;
+    if (!called) { lineTrace_('→ 決まった言葉で始まらないので拾わない'); return; }
+    const g0 = lineGroupInfo_(src.groupId, true);
+    if (!g0.allowed) { lineTrace_('→ このグループは「使う」が ○ になっていない'); return; }
+    // 「@D-BOT」と呼ばれたのに決まった言葉がない：AIが使えれば読み替える。使えなければ使い方を返す（返事は無料）
+    if (typeof lineAiRoute_ !== 'function') { lineTrace_('→ 呼ばれたので使い方を返す'); lineReply_(ev.replyToken, lineHelp_()); return; }
+    const me0 = linePerson_(src.groupId, src.userId);
+    const r = lineAiRoute_(lineResolveMentions_(msg, src.groupId), g0, me0 && me0.name);
+    if (r.reply) { lineTrace_('→ AIが返事'); lineReply_(ev.replyToken, r.reply); return; }
+    msg = { type: 'text', text: r.text, mention: { mentionees: [] } };
+    cmd = lineCmdOf_(msg.text);
+    lineTrace_('→ AIが読み替え：「' + r.text.slice(0, 30) + '」');
+    if (!cmd) { lineReply_(ev.replyToken, 'うまく読み取れませんでした。\n\n' + lineHelp_()); return; }
   }
 
   const g = lineGroupInfo_(src.groupId, true);
@@ -111,6 +116,8 @@ function lineHandleEvent_(ev) {
 
   if (cmd === 'cal') { lineCalHandle_(ev, msg, src, g); return; }
   if (cmd === 'sum') { lineSumHandle_(ev, msg, src, g); return; }
+  if (cmd === 'remind') { lineRemindHandle_(ev, msg, src, g); return; }
+  if (cmd === 'lst') { lineListHandle_(ev, msg, src, g); return; }
 
   if (cmd !== 'add') {
     const me = linePerson_(src.groupId, src.userId);
@@ -151,6 +158,17 @@ function lineHandleEvent_(ev) {
   }
 }
 
+/* 決まった言葉のどれか。'add' / 'status' / 'list' / 'cal' / 'sum' / '' */
+function lineCmdOf_(text) {
+  return /^\s*タスク\s*[：:]/.test(text) ? 'add'
+    : /^\s*(完了|対応中)\s*[：:]/.test(text) ? 'status'
+    : /^\s*タスク\s*一覧\s*$/.test(text) ? 'list'
+    : typeof lineCalCommand_ === 'function' && lineCalCommand_(text) ? 'cal'
+    : typeof lineSumCommand_ === 'function' && lineSumCommand_(text) ? 'sum'
+    : typeof lineRemindCommand_ === 'function' && lineRemindCommand_(text) ? 'remind'
+    : typeof lineListCommand_ === 'function' && lineListCommand_(text) ? 'lst' : '';
+}
+
 /* 「@D-BOT」だけで呼ばれたときの使い方 */
 function lineHelp_() {
   const t = ['D-BOTの使い方',
@@ -160,6 +178,9 @@ function lineHelp_() {
     '対応中：番号'];
   if (typeof lineCalCommand_ === 'function') t.push('予定：12/20 10時 棚卸', '今日の予定／明日の予定／今週の予定／予定一覧');
   if (typeof lineSumCommand_ === 'function') t.push('要約／今日の要約／昨日の要約／今週の要約');
+  if (typeof lineRemindCommand_ === 'function') t.push('リマインド：12/20 9時 棚卸の準備（30分後 も可）', 'リマインド一覧／リマインド取消：番号');
+  if (typeof lineListCommand_ === 'function') t.push('リスト：買い物 牛乳、卵', 'リスト：買い物（見る）／リスト一覧／リスト済：買い物 1');
+  if (typeof lineAiRoute_ === 'function' && PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY')) t.push('', '「@D-BOT」を付ければ、ふつうの文でも頼めます', '例）@D-BOT 鈴木さんに明日までにPOPの貼りかえお願い');
   return t.join('\n');
 }
 
