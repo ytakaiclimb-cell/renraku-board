@@ -22,7 +22,7 @@
 
   /** 「連絡」の画面に出すボタン */
   window.weeklyButton = function () {
-    if (!canSee()) return null;
+    if (!canSee() || storeOff('weekly')) return null;
     return el('button', { class: 'btn sub', style: 'width:100%;margin-bottom:16px', onclick: () => go('weekly') }, '📊 週のまとめを見る');
   };
 
@@ -65,7 +65,7 @@
       el('div', { class: 'card' },
         el('div', { class: 'meta' }, el('span', { class: 'badge blue' }, '週のまとめ'), el('span', {}, w.store)),
         el('h2', { style: 'margin:4px 0 0' }, day(w.from) + ' 〜 ' + day(w.to))),
-      card('毎日のやること',
+      !w.noDaily && card('毎日のやること',
         w.rate === null ? el('div', { class: 'hint' }, 'この7日間は、まだ1つも押されていません')
           : el('div', {}, el('b', { style: 'font-size:26px' }, '平均 ' + w.rate + '%'), el('span', { class: 'hint' }, '　済み')),
         w.days.map(d => el('div', { style: 'display:flex;align-items:center;gap:8px;font-size:13px;margin-top:6px' },

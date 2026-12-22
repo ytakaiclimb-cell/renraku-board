@@ -554,6 +554,7 @@ let storeGroups = [];         // 店舗のまとまり（関東・千葉など�
 let allNotices = null;        // 管理者用：掲載中の連絡すべて
 const VIEW_KEY = 'renraku_board_view', STORE_KEY = 'renraku_board_store', TOKEN_KEY = 'renraku_board_token';
 let token = localStorage.getItem(TOKEN_KEY) || '';   // 入ったときにもらう入場券（暗証番号の代わりに毎回送る）
+let storeOffs = {};      // 店ごとに出さない項目 { 店舗: ['daily', …] }（設定で変える）
 let viewStore = localStorage.getItem(VIEW_KEY) || '';  // SV・本部が見ている店舗
 let myInfo = null;            // サーバーから来た自分の情報（役割・見られる店舗）
 let counts = null;            // 店舗ごとの人数（連絡を出す人だけ。「届く人：○名」用）
@@ -650,10 +651,12 @@ if (!inGas && !useApi) {
   };
   run.issuePin = (n, p, w) => { const t = staff.find(s => s.name === w); t.pin = true; later({ name: w, pin: '5826' }); };
   const areaOf = m => m.role === '本部' ? shops : m.role === 'SV' ? m.area : [m.store];
+  const offS = {};
+  run.setStoreUse = (n, p, stores, off) => { stores.forEach(s => { offS[s] = off.slice(); }); later(offS); };
   run.init = (n, v) => {
     const m = staff.find(s => s.name === n), area = areaOf(m);
     const view = area.includes(v) ? v : area[0];
-    later({ me: Object.assign({}, m, { area, view, pinAuth: !!m.pin || n === '鈴木' }), notices: data.filter(d => d.from !== n && (d.store === '全店' || d.store.split('、').includes(view))),
+    later({ off: offS, me: Object.assign({}, m, { area, view, pinAuth: !!m.pin || n === '鈴木' }), notices: data.filter(d => d.from !== n && (d.store === '全店' || d.store.split('、').includes(view))),
       handovers: ho, manuals: man, categories: cats, stores: shops, groups: [{ name: '関東', stores: ['A店', 'B店'] }, { name: '千葉', stores: ['A店'] }],
       counts: { 'A店': { '店長': 1, '全員': 12 }, 'B店': { '店長': 1, '全員': 10 }, 'C店': { '店長': 1, '全員': 8 }, _sv: [{ name: '山田', store: 'A店', area: ['A店', 'B店'] }, { name: '高木', store: '本部', area: ['B店'] }] },
       inbox: m.admin && m.role !== 'スタッフ' ? [
@@ -943,7 +946,7 @@ function renderLogin(staff) {
 function logout() {
   if (me) localStorage.removeItem(cacheKey());
   [KEY, ADMIN_KEY, PIN_KEY, VIEW_KEY, TOKEN_KEY].forEach(k => localStorage.removeItem(k));
-  isAdmin = false; pin = ''; lastSync = 0; viewStore = ''; myInfo = null; counts = null; token = '';
+  isAdmin = false; pin = ''; lastSync = 0; viewStore = ''; storeOffs = {}; myInfo = null; counts = null; token = '';
   categories = []; storeList = []; allNotices = null; inbox = null;
   setBadge(0);
   showLogin();
@@ -957,6 +960,16 @@ function applyMe(mine) {
   if (!isAdmin) { pin = ''; localStorage.removeItem(PIN_KEY); allNotices = null; inbox = null; }
 }
 
+/**
+ * 店の設定で出さないことにした項目か（daily／tasks／weekly／handover／manual）。
+ * タスクは人に付くものなので、自分の店の設定を見る（SV・本部にはいつも出す）
+ */
+function storeOff(key) {
+  if (key === 'tasks' && myInfo && ['SV', '本部'].includes(myInfo.role)) return false;
+  const store = key === 'tasks' ? (myInfo && myInfo.store) : (viewStore || (myInfo && myInfo.store));
+  return (storeOffs[store] || []).includes(key);
+}
+
 /* ---- 端末に前回のデータを残しておき、開いたらすぐ表示する ---- */
 const cacheKey = () => 'renraku_cache_' + me;
 function loadCache() {
@@ -965,7 +978,7 @@ function loadCache() {
     if (!c) return false;
     ({ notices, handovers, manuals } = c);
     categories = c.categories || []; storeList = c.stores || []; storeGroups = c.groups || [];
-    myInfo = c.myInfo || null; counts = c.counts || null;
+    myInfo = c.myInfo || null; counts = c.counts || null; storeOffs = c.off || {};
     if (c.view && c.view !== viewStore) { notices = handovers = manuals = null; return false; } // 別の店舗のデータは使わない
     if (isAdmin && c.allNotices) allNotices = c.allNotices;
     if (isAdmin && c.inbox) inbox = c.inbox;
@@ -975,7 +988,7 @@ function loadCache() {
 function saveCache() {
   try {
     localStorage.setItem(cacheKey(), JSON.stringify({ notices, handovers, manuals, myInfo, counts, view: viewStore,
-      categories, stores: storeList, groups: storeGroups, allNotices: isAdmin ? allNotices : null, inbox: isAdmin ? inbox : null }));
+      categories, stores: storeList, groups: storeGroups, off: storeOffs, allNotices: isAdmin ? allNotices : null, inbox: isAdmin ? inbox : null }));
   } catch (e) { /* 容量オーバーなどは無視 */ }
 }
 
@@ -1020,10 +1033,13 @@ function refresh() {
       if (d.groups) storeGroups = d.groups;
       if (d.counts) counts = d.counts;
       inbox = d.inbox || null;
+      storeOffs = d.off || {};
       renderWho();
       applyPending();
       lastSync = Date.now();
       saveCache();
+      // 見ている間に「出さない」になった項目なら、連絡に戻す
+      if (typeof hiddenItem === 'function' && hiddenItem(view)) { go('notice'); return; }
       softRender();
     })
     .catch(e => {
@@ -1848,14 +1864,14 @@ function renderManuals() {
 if (me) { loadCache(); go('notice'); } else showLogin();
 </script>
 <!-- 画面のファイルを変えて本番に出すときは、下の ?v= の数字を全部そろえて新しくする（スマホに古いファイルが残らないように） -->
-<script src="tasks.js?v=2026122202"></script>
-<script src="daily.js?v=2026122202"></script>
-<script src="weekly.js?v=2026122202"></script>
-<script src="push-config.js?v=2026122202"></script>
-<script src="push.js?v=2026122202"></script>
-<script src="pin.js?v=2026122202"></script>
-<script src="staff.js?v=2026122202"></script>
-<script src="settings.js?v=2026122202"></script>
-<script src="updates.js?v=2026122202"></script>
+<script src="tasks.js?v=2026122203"></script>
+<script src="daily.js?v=2026122203"></script>
+<script src="weekly.js?v=2026122203"></script>
+<script src="push-config.js?v=2026122203"></script>
+<script src="push.js?v=2026122203"></script>
+<script src="pin.js?v=2026122203"></script>
+<script src="staff.js?v=2026122203"></script>
+<script src="settings.js?v=2026122203"></script>
+<script src="updates.js?v=2026122203"></script>
 </body>
 </html>

@@ -138,8 +138,9 @@
   const openTodos = () => tTodos ? tTodos.filter(t => !t.done).length : 0;
   // ToDoはだれでも使えるので、読めたらいつも出す
   // ToDoは「設定」で隠せる（振られたタスク・振ったタスクは隠せない）
-  const todoOn = () => !!tTodos && !(typeof hiddenItem === 'function' && hiddenItem('todo'));
-  const showTab = () => tFor === me && ((tData && (tData.mine.length || tData.canAssign)) || todoOn());
+  const todoOn = () => !!tTodos && !storeOff('tasks') && !(typeof hiddenItem === 'function' && hiddenItem('todo'));
+  // 店で「タスク」を出さない設定でも、振られて終わっていないものがあるあいだは出す（見落とさないように）
+  const showTab = () => tFor === me && (!storeOff('tasks') || openCount() > 0) && ((tData && (tData.mine.length || tData.canAssign)) || todoOn());
 
   /* ---- 今の画面の仕組みに「タスク」を足す ---- */
   const origRenderNav = renderNav, origRender = render, origGo = go, origRefresh = refresh, origLogout = logout;

@@ -118,7 +118,7 @@
 
   /* ---- 読む ---- */
   function load(force) {
-    if (!me) return Promise.resolve();
+    if (!me || storeOff('daily')) return Promise.resolve(); // この店では出さない
     if (dLoading) return dLoading;
     const key = me + '|' + viewStore;
     if (dFor !== key) { dData = null; dEdit = false; dEditId = ''; dDate = ''; }
@@ -147,7 +147,7 @@
 
   renderNav = function () {
     origRenderNav();
-    if (!me) return;
+    if (!me || storeOff('daily')) return;
     const n = leftCount();
     const btn = el('button', { class: view === 'daily' ? 'on' : '', 'data-view': 'daily', onclick: () => go('daily') },
       'やること', n ? el('span', { class: 'count' }, n) : null);
