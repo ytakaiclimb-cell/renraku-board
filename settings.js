@@ -58,7 +58,7 @@
   function storeUseCard() {
     if (!isAdmin || !myInfo || !['店長', 'SV', '本部'].includes(myInfo.role)) return null;
     const store = viewStore || myInfo.store, area = myInfo.area || [store];
-    const off = storeOffs[store] || [];
+    const off = (storeOffs || {})[store] || [];
     const row = ([key, label, note]) => {
       const isOff = off.includes(key);
       const cb = el('input', { type: 'checkbox', disabled: useSaving, style: 'width:24px;height:24px;flex:none;margin:0',
@@ -72,7 +72,7 @@
     const allOff = off.length === USE.length;
     return el('div', { class: 'card' },
       el('h2', { style: 'margin:0 0 4px' }, '店で使う項目（' + store + '）'),
-      el('div', { class: 'meta' }, 'チェックを外すと、' + store + 'の全員の画面から消えます。書いた内容は残るので、いつでも戻せます。「連絡」はいつも出ます' +
+      el('div', { class: 'meta' }, 'はじめは「連絡」だけです。使いたい項目にチェックを入れると、' + store + 'の全員の画面に出ます。外しても、書いた内容は残ります' +
         (area.length > 1 ? '。ほかの店は、上の「見ている店舗」を切り替えてください' : '')),
       USE.map(row),
       off.includes('tasks') && el('div', { class: 'hint' }, 'タスクは、振られて終わっていないものがある人にだけ、終わるまで出ます。SVと本部にはいつも出ます'),
