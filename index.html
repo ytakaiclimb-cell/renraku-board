@@ -1252,6 +1252,7 @@ function renderNotices() {
         href: 'https://line.me/R/share?text=' + encodeURIComponent(lineNoticeText()) },
         'LINEで知らせる')),
     inboxBox(),
+    typeof weeklyButton === 'function' && weeklyButton(),
     (roles.length > 1 || hasImp) && el('div', { class: 'filters tiles' }, chip('', 'すべて'), hasImp && chip('!', '重要'),
       roles.length > 1 && roles.map(r => chip(r, r === 'その他' ? r : r + 'から'))),
     el('div', { class: 'tabs' },
@@ -1847,13 +1848,14 @@ function renderManuals() {
 if (me) { loadCache(); go('notice'); } else showLogin();
 </script>
 <!-- 画面のファイルを変えて本番に出すときは、下の ?v= の数字を全部そろえて新しくする（スマホに古いファイルが残らないように） -->
-<script src="tasks.js?v=2026122103"></script>
-<script src="daily.js?v=2026122103"></script>
-<script src="push-config.js?v=2026122103"></script>
-<script src="push.js?v=2026122103"></script>
-<script src="pin.js?v=2026122103"></script>
-<script src="staff.js?v=2026122103"></script>
-<script src="settings.js?v=2026122103"></script>
-<script src="updates.js?v=2026122103"></script>
+<script src="tasks.js?v=2026122201"></script>
+<script src="daily.js?v=2026122201"></script>
+<script src="weekly.js?v=2026122201"></script>
+<script src="push-config.js?v=2026122201"></script>
+<script src="push.js?v=2026122201"></script>
+<script src="pin.js?v=2026122201"></script>
+<script src="staff.js?v=2026122201"></script>
+<script src="settings.js?v=2026122201"></script>
+<script src="updates.js?v=2026122201"></script>
 </body>
 </html>

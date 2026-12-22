@@ -4,6 +4,7 @@
  * 店ごとのチェック表。やった人が押すと「済 名前 時刻」が付き、朝4時に全部が未チェックに戻る。
  * 店長・社員・準社員（とSV・本部）は、自分の店の項目の内容・優先度を書き換えたり、足したり外したりできる。
  * 管理者は、前の日に誰が何をやったかも見られる。
+ * 毎週・毎月の項目は、その日になると出て、やるまで残る（「その日だけ」にした項目は、過ぎたら消える）。
  * サーバー側は コード.gs の dailyApi（「日常タスク」「日常記録」シート）。
  */
 (function () {
@@ -22,6 +23,13 @@
   const isCheck = x => CATS.indexOf(x.cat) < 0;
   const sample = !inGas && !useApi;
 
+  /** くり返しの言い方（サーバーの repText_ と同じ） */
+  function repLabel(r) {
+    if (!r || !r.days.length) return '';
+    return (r.kind === 'w' ? '毎週 ' + r.days.map(d => WEEK[d]).join('・') : '毎月 ' + r.days.map(d => d === 31 ? '末日' : d + '日').join('・')) +
+      (r.once ? '（その日だけ）' : '');
+  }
+
   /* ---- 見本モード ---- */
   const mock = sample && (() => {
     const base = [
@@ -30,6 +38,8 @@
       [5, '水道掃除', '掃除'], [14, 'テープ直し', '店舗メンテナンス'], [16, '商品在庫補充', '店舗メンテナンス'],
       [24, 'ビス、ボルト仕分け', 'セット準備'], [101, 'インスタ投稿', 'その他', true],
       [1.01, 'アルソック警備解除\n平日12:30／土日祝9:30', '開店準備'], [1.02, 'のぼり、パンフレット出し\n平日12:30／土日祝9:30', '開店準備'],
+      [1.19, '入金・両替', '開店後', false, { kind: 'w', days: [5] }], [1.34, '段ボールゴミ出し', 'ゴミ出し', false, { kind: 'w', days: [1], once: true }],
+      [15, 'スポットクーラーフィルター掃除', '掃除', false, { kind: 'm', days: [13] }],
       [1.11, 'オープンインスタストーリー投稿', '開店後'], [1.26, 'レジ締め\n平日21:00／土日祝18:00', '閉店作業'],
     ];
     const items = {};
@@ -37,13 +47,19 @@
     const today = '2026-12-13';
     let seq = 1;
     const list = (who, store, date, canEdit) => {
-      if (!items[store]) items[store] = base.map(b => ({ id: 'd' + seq++, prio: b[0], text: b[1], cat: b[2], ask: !!b[3], active: true }));
+      if (!items[store]) items[store] = base.map(b => ({ id: 'd' + seq++, prio: b[0], text: b[1], cat: b[2], ask: !!b[3], active: true, rep: b[4] || null }));
       if (store === 'A店' && !Object.keys(done['A店|2026-12-12']).length) {
         done['A店|2026-12-12'][items[store][2].id] = { name: '鈴木', at: '18:40' };
         done['A店|2026-12-12'][items[store][3].id] = { name: '佐藤', at: '19:05' };
       }
-      return { store, today, date, canEdit, done: Object.assign({}, done[store + '|' + date] || {}),
-        items: items[store].filter(x => x.active || canEdit).sort((a, b) => a.prio - b.prio).map(x => Object.assign({}, x)) };
+      items[store].forEach(x => { // 見本では、決まった日付を入れておく
+        x.show = x.rep ? !(x.rep.kind === 'w' && x.rep.once) : undefined;
+        x.repText = repLabel(x.rep);
+        x.since = !x.rep ? '' : x.rep.kind === 'w' ? '2026-12-11' : today;
+        x.next = x.rep ? '2026-12-14' : ''; x.last = x.rep ? { d: '2026-12-07', name: '鈴木' } : null;
+      });
+      return { store, today, date, canEdit, later: items[store].filter(x => x.active && x.show === false), done: Object.assign({}, done[store + '|' + date] || {}),
+        items: items[store].filter(x => canEdit || (x.active && x.show !== false)).sort((a, b) => a.prio - b.prio).map(x => Object.assign({}, x)) };
     };
     return (who, p, action, d) => {
       const m = (window.__sampleStaff || []).find(s => s.name === who) || { role: who === '鈴木' ? 'スタッフ' : '店長', store: 'A店', area: [] };
@@ -119,7 +135,7 @@
   }
 
   const isToday = () => dData && dData.date === dData.today;
-  const checkable = () => dData ? dData.items.filter(x => x.active && x.cat !== '最優先' && !x.ask) : [];
+  const checkable = () => dData ? dData.items.filter(x => x.active && x.show !== false && x.cat !== '最優先' && !x.ask) : [];
   const leftCount = () => isToday() ? checkable().filter(x => !dData.done[x.id]).length : 0;
 
   /* ---- 下のメニューに「やること」を足す ---- */
@@ -216,7 +232,7 @@
     }
     if (dEdit && dData.canEdit) { renderEdit(); return; }
     const today = isToday();
-    const items = dData.items.filter(x => x.active);
+    const items = dData.items.filter(x => x.active && x.show !== false);
     const top = items.filter(x => x.cat === '最優先');
     const all = items.filter(x => x.cat !== '最優先' && !x.ask);
     const checkList = all.filter(isCheck);
@@ -229,8 +245,12 @@
       onclick: () => { dTab = k; localStorage.setItem(TAB_KEY, k); renderDaily(); window.scrollTo(0, 0); } },
       label, el('span', { style: 'margin-left:6px;font-size:12px;opacity:.7' }, cnt(arr)));
     // チェックリストは分類ごとに見出しを付ける（並びは優先度の順のまま）
-    const rows = tab !== 'check' ? list.map(x => row(x, today)) : list.flatMap((x, i) =>
-      [i === 0 || list[i - 1].cat !== x.cat ? el('h3', { style: 'margin:18px 4px 6px;font-size:15px' }, x.cat || 'その他') : null, row(x, today)]).filter(Boolean);
+    const head = t => el('h3', { style: 'margin:18px 4px 6px;font-size:15px' }, t);
+    const reps = list.filter(x => x.rep), every = list.filter(x => !x.rep);
+    const rows = (reps.length ? [head('毎週・毎月のやること')].concat(reps.map(x => row(x, today))) : [])
+      .concat(tab !== 'check' ? (reps.length && every.length ? [head('毎日のやること')] : []).concat(every.map(x => row(x, today)))
+        : every.flatMap((x, i) => [i === 0 || every[i - 1].cat !== x.cat ? head(x.cat || 'その他') : null, row(x, today)]).filter(Boolean));
+    const later = today ? dData.later || [] : [];
     const doneN = list.filter(x => dData.done[x.id]).length;
     const mgr = isAdmin && myInfo && myInfo.role && myInfo.role !== 'スタッフ';
 
@@ -263,8 +283,14 @@
           top.map(x => el('li', { style: 'white-space:pre-wrap' }, x.text)))),
       ...(list.length ? rows : [el('div', { class: 'empty' }, 'まだ項目がありません')]),
       ask.length > 0 && el('h3', { style: 'margin:18px 4px 6px;font-size:15px' }, '店長に聞いてからやること'),
-      ...ask.map(x => row(x, today)));
+      ...ask.map(x => row(x, today)),
+      later.length > 0 && el('details', { style: 'margin-top:18px' },
+        el('summary', {}, 'これからの毎週・毎月（' + later.length + '件）'),
+        el('div', { class: 'body' }, later.map(x => el('div', { style: 'padding:10px 0;border-top:1px solid rgba(128,128,128,.2)' },
+          el('div', { style: 'font-weight:600' }, x.text.split('\n')[0]),
+          el('div', { class: 'hint', style: 'margin:2px 0 0' }, '次は ' + dayText(x.next) + '・' + x.repText + lastText(x)))))));
   }
+  const lastText = x => x.last ? '・前回 ' + dayText(x.last.d) + ' ' + x.last.name : '';
 
   function dateInput() {
     const i = el('input', { type: 'date', max: dData.today, style: 'font-size:14px;padding:4px 6px',
@@ -284,7 +310,10 @@
       el('div', { style: 'flex:1;min-width:0' },
         el('div', { style: 'font-size:16px;font-weight:600;white-space:pre-wrap;word-break:break-word' + (d ? ';color:#6b7280' : '') }, x.text),
         el('div', { class: 'meta', style: 'margin:6px 0 0' },
+          x.rep && el('span', { class: 'badge cat' }, x.repText),
+          x.rep && !d && x.since < dData.date && el('span', { class: 'badge red' }, dayText(x.since) + 'の分がまだ'),
           el('span', { class: 'badge ' + catClass(x.cat) }, x.cat || 'その他'),
+          x.rep && !d && x.last && el('span', {}, '前回 ' + dayText(x.last.d) + ' ' + x.last.name),
           d && el('span', { class: 'badge green' }, '済 ' + d.name + (d.at ? ' ' + d.at : '')))));
   }
 
@@ -301,6 +330,7 @@
     const all = dData.items.slice().sort((a, b) => a.prio - b.prio);
     const on = all.filter(x => x.active), off = all.filter(x => !x.active);
     const next = (all.reduce((m, x) => x.prio < 100 ? Math.max(m, x.prio) : m, 0) || 0) + 1;
+    const nextInt = Math.floor(next);
     show(
       error && el('div', { class: 'msg' }, error),
       notice && el('div', { class: 'ok-msg' }, notice),
@@ -310,7 +340,7 @@
         el('div', { class: 'actions' },
           el('button', { class: 'btn main', onclick: () => { dEdit = false; dEditId = ''; error = ''; renderDaily(); } }, '書き換えを終わる'))),
       dEditId === 'new'
-        ? form({ prio: next, text: '', cat: '掃除', ask: false, active: true })
+        ? form({ prio: nextInt, text: '', cat: '掃除', ask: false, active: true })
         : el('button', { class: 'btn sub', style: 'width:100%;margin-bottom:10px', onclick: () => { dEditId = 'new'; error = ''; renderDaily(); } }, '＋ 項目を足す'),
       ...on.map(x => dEditId === x.id ? form(x) : editRow(x)),
       off.length > 0 && el('h3', { style: 'margin:18px 4px 6px;font-size:15px' }, '外している項目'),
@@ -325,14 +355,16 @@
         el('div', { style: 'font-weight:600;white-space:pre-wrap;word-break:break-word' }, x.text),
         el('div', { class: 'meta', style: 'margin:4px 0 0' },
           el('span', { class: 'badge ' + catClass(x.cat) }, x.cat || 'その他'),
+          x.rep && el('span', { class: 'badge cat' }, x.repText),
           x.ask && el('span', { class: 'badge yellow' }, '店長に聞いてから'),
           !x.active && el('span', { class: 'badge red' }, '外している'))),
       el('span', { class: 'linkbtn' }, '編集'));
   }
 
   function form(x) {
-    const f = { id: x.id || '', prio: x.prio, text: x.text, cat: x.cat || 'その他', ask: !!x.ask, active: x.active !== false };
-    const prio = el('input', { type: 'number', min: '0', max: '999', inputmode: 'numeric', style: 'width:100px', oninput: e => { f.prio = e.target.value; } });
+    const f = { id: x.id || '', prio: x.prio, text: x.text, cat: x.cat || 'その他', ask: !!x.ask, active: x.active !== false,
+      rep: x.rep ? { kind: x.rep.kind, days: x.rep.days.slice(), once: !!x.rep.once } : null };
+    const prio = el('input', { type: 'number', step: 'any', min: '0', max: '999', inputmode: 'numeric', style: 'width:100px', oninput: e => { f.prio = e.target.value; } });
     prio.value = f.prio;
     const text = el('textarea', { rows: '3', maxlength: '300', oninput: e => { f.text = e.target.value; } });
     text.value = f.text;
@@ -340,9 +372,32 @@
     const cat = el('select', { onchange: e => { f.cat = e.target.value; } }, cats.map(c => el('option', { value: c, selected: c === f.cat }, c)));
     const ask = el('input', { type: 'checkbox', style: 'width:22px;height:22px', onchange: e => { f.ask = e.target.checked; } });
     ask.checked = f.ask;
+    // くり返し：毎日／毎週（曜日を選ぶ・いくつでも）／毎月（日を選ぶ）
+    const repBox = el('div', {});
+    const drawRep = () => {
+      const r = f.rep;
+      const kindBtn = (k, label) => el('button', { type: 'button', class: (r ? r.kind : '') === k ? 'on' : '',
+        onclick: () => { f.rep = !k ? null : { kind: k, days: k === 'm' ? [1] : [], once: !!(r && r.once) }; drawRep(); } }, label);
+      const daySel = r && r.kind === 'm' && el('select', { onchange: e => { r.days = [Number(e.target.value)]; drawRep(); } },
+        r.days.length > 1 && el('option', { value: '', selected: true, disabled: true }, repLabel(r).replace('（その日だけ）', '')),
+        Array.from({ length: 31 }, (_, i) => el('option', { value: i + 1, selected: r.days.length === 1 && r.days[0] === i + 1 }, i === 30 ? '月の最後の日' : (i + 1) + '日')));
+      const once = r && el('input', { type: 'checkbox', style: 'width:22px;height:22px;flex:none', onchange: e => { r.once = e.target.checked; } });
+      if (once) once.checked = r.once;
+      repBox.replaceChildren(...[
+        el('div', { class: 'tabs', style: 'margin:0' }, kindBtn('', '毎日'), kindBtn('w', '毎週'), kindBtn('m', '毎月')),
+        r && r.kind === 'w' && el('div', { class: 'chips', style: 'display:flex;gap:6px;margin-top:8px' }, [1, 2, 3, 4, 5, 6, 0].map(d =>
+          el('button', { type: 'button', class: r.days.indexOf(d) >= 0 ? 'on' : '', style: 'flex:1;padding:10px 0;text-align:center', 'aria-pressed': String(r.days.indexOf(d) >= 0),
+            onclick: () => { const i = r.days.indexOf(d); if (i >= 0) r.days.splice(i, 1); else r.days.push(d); r.days.sort((a, b) => a - b); drawRep(); } }, WEEK[d]))),
+        daySel && el('div', { style: 'margin-top:8px' }, daySel),
+        r && el('label', { style: 'display:flex;gap:8px;align-items:center' }, once, 'その日を過ぎたら消す（ゴミ出しなど）'),
+        r && el('div', { class: 'hint' }, 'チェックを入れなければ、その日から、やるまで出続けます'),
+      ].filter(Boolean));
+    };
+    drawRep();
     setTimeout(() => text.focus(), 0);
     const save = async active => {
       if (!String(f.text).trim()) { error = '内容を書いてください。'; renderDaily(); return; }
+      if (f.rep && !f.rep.days.length) { alert('毎週の曜日を選んでください。'); return; }
       if (await act('save', { item: Object.assign({}, f, { active }) },
         !f.id ? '足しました。' : active === false ? '外しました。' : active && !x.active ? '戻しました。' : '保存しました。')) dEditId = '';
       renderDaily();
@@ -350,6 +405,7 @@
     return el('div', { class: 'card form' },
       el('label', { style: 'margin-top:0' }, '優先度（小さいほど上）'), prio,
       el('label', {}, '内容'), text,
+      el('label', {}, 'くり返し'), repBox,
       el('label', {}, '分類'), cat,
       el('div', { class: 'hint' }, '「最優先」にすると、チェックではなく上の「いつも、いちばん先に」に出ます。掃除・店舗メンテナンス・セット準備・その他以外の分類（開店準備など）は「' + dData.store + 'のチェックリスト」に入ります'),
       el('label', { style: 'display:flex;gap:8px;align-items:center' }, ask, '店長に聞いてからやる（下に分けて出す）'),
