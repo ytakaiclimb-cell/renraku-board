@@ -30,6 +30,10 @@
       (r.once ? '（その日だけ）' : '');
   }
 
+  // 「毎週 月」（その日だけ、ではない）＝月曜の朝4時に出て、その週にだれかが1回やれば翌週まで出ない →「週1回」と見せる
+  const isOnceAWeek = r => !!r && r.kind === 'w' && !r.once && r.days.length === 1 && r.days[0] === 1;
+  const repName = x => isOnceAWeek(x.rep) ? '週1回' : x.repText;
+
   /* ---- 見本モード ---- */
   const mock = sample && (() => {
     const base = [
@@ -39,7 +43,7 @@
       [24, 'ビス、ボルト仕分け', 'セット準備'], [101, 'インスタ投稿', 'その他', true],
       [1.01, 'アルソック警備解除\n平日12:30／土日祝9:30', '開店準備'], [1.02, 'のぼり、パンフレット出し\n平日12:30／土日祝9:30', '開店準備'],
       [1.19, '入金・両替', '開店後', false, { kind: 'w', days: [5] }], [1.34, '段ボールゴミ出し', 'ゴミ出し', false, { kind: 'w', days: [1], once: true }],
-      [15, 'スポットクーラーフィルター掃除', '掃除', false, { kind: 'm', days: [13] }],
+      [1.39, '窓、ガラス掃除', '曜日掃除', false, { kind: 'w', days: [1] }], [15, 'スポットクーラーフィルター掃除', '掃除', false, { kind: 'm', days: [13] }],
       [1.11, 'オープンインスタストーリー投稿', '開店後'], [1.26, 'レジ締め\n平日21:00／土日祝18:00', '閉店作業'],
     ];
     const items = {};
@@ -288,7 +292,7 @@
         el('summary', {}, 'これからの毎週・毎月（' + later.length + '件）'),
         el('div', { class: 'body' }, later.map(x => el('div', { style: 'padding:10px 0;border-top:1px solid rgba(128,128,128,.2)' },
           el('div', { style: 'font-weight:600' }, x.text.split('\n')[0]),
-          el('div', { class: 'hint', style: 'margin:2px 0 0' }, '次は ' + dayText(x.next) + '・' + x.repText + lastText(x)))))));
+          el('div', { class: 'hint', style: 'margin:2px 0 0' }, '次は ' + dayText(x.next) + '・' + (x.repText === '毎週 月' ? '週1回' : x.repText) + lastText(x)))))));
   }
   const lastText = x => x.last ? '・前回 ' + dayText(x.last.d) + ' ' + x.last.name : '';
 
@@ -310,8 +314,8 @@
       el('div', { style: 'flex:1;min-width:0' },
         el('div', { style: 'font-size:16px;font-weight:600;white-space:pre-wrap;word-break:break-word' + (d ? ';color:#6b7280' : '') }, x.text),
         el('div', { class: 'meta', style: 'margin:6px 0 0' },
-          x.rep && el('span', { class: 'badge cat' }, x.repText),
-          x.rep && !d && x.since < dData.date && el('span', { class: 'badge red' }, dayText(x.since) + 'の分がまだ'),
+          x.rep && el('span', { class: 'badge cat' }, repName(x)),
+          x.rep && !isOnceAWeek(x.rep) && !d && x.since < dData.date && el('span', { class: 'badge red' }, dayText(x.since) + 'の分がまだ'),
           el('span', { class: 'badge ' + catClass(x.cat) }, x.cat || 'その他'),
           x.rep && !d && x.last && el('span', {}, '前回 ' + dayText(x.last.d) + ' ' + x.last.name),
           d && el('span', { class: 'badge green' }, '済 ' + d.name + (d.at ? ' ' + d.at : '')))));
@@ -355,7 +359,7 @@
         el('div', { style: 'font-weight:600;white-space:pre-wrap;word-break:break-word' }, x.text),
         el('div', { class: 'meta', style: 'margin:4px 0 0' },
           el('span', { class: 'badge ' + catClass(x.cat) }, x.cat || 'その他'),
-          x.rep && el('span', { class: 'badge cat' }, x.repText),
+          x.rep && el('span', { class: 'badge cat' }, repName(x)),
           x.ask && el('span', { class: 'badge yellow' }, '店長に聞いてから'),
           !x.active && el('span', { class: 'badge red' }, '外している'))),
       el('span', { class: 'linkbtn' }, '編集'));
@@ -374,23 +378,25 @@
     ask.checked = f.ask;
     // くり返し：毎日／毎週（曜日を選ぶ・いくつでも）／毎月（日を選ぶ）
     const repBox = el('div', {});
+    let mode = !f.rep ? '' : isOnceAWeek(f.rep) ? '1' : f.rep.kind;   // 選んでいるボタン（1＝週1回）
     const drawRep = () => {
       const r = f.rep;
-      const kindBtn = (k, label) => el('button', { type: 'button', class: (r ? r.kind : '') === k ? 'on' : '',
-        onclick: () => { f.rep = !k ? null : { kind: k, days: k === 'm' ? [1] : [], once: !!(r && r.once) }; drawRep(); } }, label);
+      const kindBtn = (k, label) => el('button', { type: 'button', class: mode === k ? 'on' : '',
+        onclick: () => { mode = k; f.rep = !k ? null : k === '1' ? { kind: 'w', days: [1], once: false } : { kind: k, days: k === 'm' ? [1] : [], once: !!(r && r.once) }; drawRep(); } }, label);
       const daySel = r && r.kind === 'm' && el('select', { onchange: e => { r.days = [Number(e.target.value)]; drawRep(); } },
         r.days.length > 1 && el('option', { value: '', selected: true, disabled: true }, repLabel(r).replace('（その日だけ）', '')),
         Array.from({ length: 31 }, (_, i) => el('option', { value: i + 1, selected: r.days.length === 1 && r.days[0] === i + 1 }, i === 30 ? '月の最後の日' : (i + 1) + '日')));
-      const once = r && el('input', { type: 'checkbox', style: 'width:22px;height:22px;flex:none', onchange: e => { r.once = e.target.checked; } });
+      const once = r && mode !== '1' && el('input', { type: 'checkbox', style: 'width:22px;height:22px;flex:none', onchange: e => { r.once = e.target.checked; } });
       if (once) once.checked = r.once;
       repBox.replaceChildren(...[
-        el('div', { class: 'tabs', style: 'margin:0' }, kindBtn('', '毎日'), kindBtn('w', '毎週'), kindBtn('m', '毎月')),
-        r && r.kind === 'w' && el('div', { class: 'chips', style: 'display:flex;gap:6px;margin-top:8px' }, [1, 2, 3, 4, 5, 6, 0].map(d =>
+        el('div', { class: 'tabs', style: 'margin:0' }, kindBtn('', '毎日'), kindBtn('1', '週1回'), kindBtn('w', '曜日'), kindBtn('m', '毎月')),
+        mode === 'w' && el('div', { class: 'chips', style: 'display:flex;gap:6px;margin-top:8px' }, [1, 2, 3, 4, 5, 6, 0].map(d =>
           el('button', { type: 'button', class: r.days.indexOf(d) >= 0 ? 'on' : '', style: 'flex:1;padding:10px 0;text-align:center', 'aria-pressed': String(r.days.indexOf(d) >= 0),
             onclick: () => { const i = r.days.indexOf(d); if (i >= 0) r.days.splice(i, 1); else r.days.push(d); r.days.sort((a, b) => a - b); drawRep(); } }, WEEK[d]))),
         daySel && el('div', { style: 'margin-top:8px' }, daySel),
-        r && el('label', { style: 'display:flex;gap:8px;align-items:center' }, once, 'その日を過ぎたら消す（ゴミ出しなど）'),
-        r && el('div', { class: 'hint' }, 'チェックを入れなければ、その日から、やるまで出続けます'),
+        mode === '1' && el('div', { class: 'hint' }, '曜日は決めません。月曜の朝4時に出て、だれかが1回やったら、次の月曜まで出ません'),
+        once && el('label', { style: 'display:flex;gap:8px;align-items:center' }, once, 'その日を過ぎたら消す（ゴミ出しなど）'),
+        once && el('div', { class: 'hint' }, 'チェックを入れなければ、その日から、やるまで出続けます'),
       ].filter(Boolean));
     };
     drawRep();
