@@ -119,6 +119,9 @@
   .card h2 { font-size: 17px; margin: 6px 0 8px; }
   .body { white-space: pre-wrap; word-break: break-word; }
   .body a { color: #2563eb; }
+  .body.fold { max-height: 7.6em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+  .btn.more { width: 100%; margin-top: 8px; }
+  .linkbtn.less { display: block; margin: 6px auto 0; padding: 10px 24px; }
   .body .imglink { display: block; margin: 6px 0; }
   .body img { display: block; max-width: 100%; height: auto; border-radius: 8px; border: 1px solid #e5e7eb; }
   .due { margin-top: 8px; font-size: 14px; color: #b91c1c; font-weight: 600; }
@@ -330,9 +333,11 @@
   .avatar.r-店長 { background: var(--r-店長); } .avatar.r-スタッフ { background: var(--r-スタッフ); } .avatar.r-準社員 { background: var(--r-準社員); } .avatar.r-社員 { background: var(--r-社員); }
   .from .who2 { color: var(--ink2); } .from .who2 b { color: var(--ink); } .from .when { color: var(--ink3); }
   /* 管理者のトップ：返答・質問 */
-  .inbox { background: var(--card); border-radius: 16px; padding: 12px 12px 6px; margin-bottom: 16px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  .inbox { background: var(--card); border-radius: 16px; padding: 4px 12px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
   .ibhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 800; font-size: 16px; margin: 0 2px 6px; color: var(--ink); }
-  .ibhead small { margin-left: auto; font-weight: 500; font-size: 12px; color: var(--ink3); }
+  button.ibhead { width: 100%; min-height: 44px; margin: 0; padding: 0 2px; background: none; border: none; font-family: inherit; text-align: left; }
+  .ibarrow { margin-left: auto; width: 9px; height: 9px; margin-right: 4px; border-right: 2.5px solid var(--blue); border-bottom: 2.5px solid var(--blue); transform: translateY(-2px) rotate(45deg); }
+  .ibhead[aria-expanded=true] .ibarrow { transform: translateY(2px) rotate(-135deg); }
   .ibrow { display: block; width: 100%; text-align: left; background: none; border: none; border-top: .5px solid var(--line, rgba(60,60,67,.15));
            padding: 9px 2px; font: inherit; color: var(--ink); }
   .ibrow:active { background: rgba(0,0,0,.04); }
@@ -519,6 +524,7 @@ let pin = localStorage.getItem(PIN_KEY) || '';
 let lastSync = 0;             // 最後にサーバーから読んだ時刻
 let inbox = null;             // 管理者のトップに出す「返答・質問」（シフトの返事・まだ回答していない質問）
 let inboxMore = false;        // 「返答・質問」を全部出しているか
+let inboxOpen = false;        // 「返答・質問」を開いているか（ふだんは1行）
 let jumpTo = '';              // 「出した連絡」で、この連絡までスクロールする
 let syncing = null;           // 読み込み中の Promise
 const pending = {};           // 送信中の返答（裏の更新で元に戻らないように）
@@ -1188,6 +1194,37 @@ function cardHead(n) {
       el('div', { class: 'when' }, (n.date || '') + (n.date ? ' 掲載' : ''))));
 }
 
+/* ---- 長い連絡をたたむ（「続きを読む」で開く。開いた連絡は、画面を閉じるまで覚えておく） ---- */
+const FOLD_LINES = 13;           // だいたいこの行数を超えたらたたむ
+const openBodies = new Set();
+/** 画面で何行くらいになるか（1行 約21文字、画像・動画は9行分） */
+function bodyLines(text) {
+  return String(text || '').split('\n').reduce((sum, line) => {
+    const urls = line.match(/https?:\/\/[^\s　]+/g) || [];
+    const rest = line.replace(/https?:\/\/[^\s　]+/g, '');
+    return sum + urls.reduce((m, u) => m + (isBlock(u) ? 9 : Math.ceil(u.length / 36)), 0) + (rest || !urls.length ? Math.max(1, Math.ceil(rest.length / 21)) : 0);
+  }, 0);
+}
+const isLong = n => bodyLines(n.body) > FOLD_LINES;
+const isFolded = n => isLong(n) && !openBodies.has(n.id);
+function foldBody(n) {
+  const body = textBody(n.body);
+  if (!isLong(n)) return body;
+  const folded = isFolded(n);
+  if (folded) { body.classList.add('fold'); body.inert = true; }
+  const btn = el('button', { class: folded ? 'btn sub more' : 'linkbtn less', 'aria-expanded': String(!folded), onclick: e => {
+    const card = e.target.closest('.card'), top = card.getBoundingClientRect().top;
+    if (folded) openBodies.add(n.id); else openBodies.delete(n.id);
+    const at = [...document.querySelectorAll('.card')].indexOf(card);
+    const y = window.scrollY;
+    render();
+    // 開いたときは今の場所のまま、たたんだときはその連絡の頭に戻る
+    const now = document.querySelectorAll('.card')[at];
+    window.scrollTo(0, folded || !now ? y : y + top < y + 70 ? now.getBoundingClientRect().top + window.scrollY - 80 : y);
+  } }, folded ? '続きを読む' : 'たたむ');
+  return el('div', {}, body, btn);
+}
+
 function noticeCard(n) {
   const answered = n.status === '質問' && n.answer;
   const shift = n.reply === SHIFT;
@@ -1206,10 +1243,12 @@ function noticeCard(n) {
         && el('span', { class: 'badge cat' }, n.category),
       statusBadge),
     el('h2', {}, n.title),
-    textBody(n.body),
+    foldBody(n),
     n.due && el('div', { class: 'due' }, '期限：' + n.due),
     qaBox(n));
 
+  // 長い連絡は、開いてから返事をしてもらう（読まずに押さないように）
+  if (isFolded(n) && !isDone(n)) return c;
   if (shift) { shiftReply(c, n); return c; }
   if (openQ === n.id) {
     const ta = el('textarea', { placeholder: '分からないところを書いてください（空欄でもOK）', maxlength: '500' });
@@ -1325,11 +1364,13 @@ function inboxBox() {
       el('div', { class: 'ibtitle' }, x.title));
   };
   return el('div', { class: 'inbox' },
-    el('div', { class: 'ibhead' }, '返答・質問',
-      qn > 0 && el('span', { class: 'badge yellow' }, '未回答の質問 ' + qn),
-      el('small', {}, 'シフトの返事は3日分')),
-    list.map(row),
-    inbox.length > INBOX_SHOW && el('button', { class: 'linkbtn ibmore', onclick: () => { inboxMore = !inboxMore; render(); } },
+    el('button', { class: 'ibhead', 'aria-expanded': String(inboxOpen), onclick: () => { inboxOpen = !inboxOpen; inboxMore = false; render(); } }, '返答・質問',
+      qn > 0 && el('span', { class: 'badge yellow' }, '質問 ' + qn),
+      inbox.length > qn && el('span', { class: 'badge green' }, 'シフト返事 ' + (inbox.length - qn)),
+      el('span', { class: 'ibarrow', 'aria-hidden': 'true' })),
+    inboxOpen && el('div', { class: 'hint', style: 'margin:0 2px 8px' }, '押すと、その連絡に移ります。シフトの返事は3日分です'),
+    inboxOpen && list.map(row),
+    inboxOpen && inbox.length > INBOX_SHOW && el('button', { class: 'linkbtn ibmore', onclick: () => { inboxMore = !inboxMore; render(); } },
       inboxMore ? '少なくする' : 'あと' + (inbox.length - INBOX_SHOW) + '件を見る'));
 }
 function openInbox(x) {
@@ -1885,15 +1926,15 @@ function renderManuals() {
 if (me) { loadCache(); go('notice'); } else showLogin();
 </script>
 <!-- 画面のファイルを変えて本番に出すときは、下の ?v= の数字を全部そろえて新しくする（スマホに古いファイルが残らないように） -->
-<script src="tasks.js?v=2026122304"></script>
-<script src="daily.js?v=2026122304"></script>
-<script src="weekly.js?v=2026122304"></script>
-<script src="push-config.js?v=2026122304"></script>
-<script src="push.js?v=2026122304"></script>
-<script src="pin.js?v=2026122304"></script>
-<script src="staff.js?v=2026122304"></script>
-<script src="guide.js?v=2026122304"></script>
-<script src="settings.js?v=2026122304"></script>
-<script src="updates.js?v=2026122304"></script>
+<script src="tasks.js?v=2026122305"></script>
+<script src="daily.js?v=2026122305"></script>
+<script src="weekly.js?v=2026122305"></script>
+<script src="push-config.js?v=2026122305"></script>
+<script src="push.js?v=2026122305"></script>
+<script src="pin.js?v=2026122305"></script>
+<script src="staff.js?v=2026122305"></script>
+<script src="guide.js?v=2026122305"></script>
+<script src="settings.js?v=2026122305"></script>
+<script src="updates.js?v=2026122305"></script>
 </body>
 </html>
