@@ -24,6 +24,7 @@
   let tTodoText = '', tTodoDue = '';   // ToDoを足す欄
   let tTodoEdit = '';          // 書き換え中のToDoのID
   let tTodoShowDone = false;   // 終わったToDoを出すか
+  let tShowDone = false;       // 完了したタスク（振られた・振った）を出すか
   const sample = !inGas && !useApi;
 
   /* ---- 見本モード（パソコンでファイルを直接開いたとき） ---- */
@@ -231,7 +232,7 @@
     if (tTab === 'mine' && !tData) tTab = 'todo';
     if (tTab === 'todo' && !todoOn()) tTab = 'mine';
 
-    const tab = (key, label, n) => el('button', { class: tTab === key ? 'on' : '', onclick: () => { tTab = key; tTodoEdit = ''; renderTasks(); } },
+    const tab = (key, label, n) => el('button', { class: tTab === key ? 'on' : '', onclick: () => { tTab = key; tTodoEdit = ''; tShowDone = false; renderTasks(); } },
       label, n ? el('span', { class: 'count' }, n) : null);
     const tabs = el('div', { class: 'tabs' },
       tData && tab('mine', '振られた', openCount()),
@@ -245,13 +246,23 @@
       tTab === 'sent' ? sentList() : tTab === 'todo' ? todoList() : mineList());
   }
 
+  /** 完了したものは一覧から外し、押したときだけ下に出す */
+  function withDone(open, done, card, none) {
+    return [
+      ...(open.length ? open.map(card) : [el('div', { class: 'empty' }, done.length ? 'ぜんぶ完了しました' : none)]),
+      done.length > 0 && el('button', { class: 'linkbtn', style: 'margin:6px 0 10px;min-height:44px', onclick: () => { tShowDone = !tShowDone; renderTasks(); } },
+        tShowDone ? '完了したものを隠す' : '完了したもの（' + done.length + '件）を見る'),
+      ...(tShowDone ? done.map(card) : []),
+    ];
+  }
+
   function mineList() {
     if (!tData) return [el('div', { class: 'empty' }, '表示できるタスクはありません')];
     const list = tData.mine;
     const role = tData.me.role;
     return [
       el('div', { class: 'note' }, 'あなたに振られたタスクです（' + tData.me.name + ' さん・' + role + '）。終わったら「完了にする」を押してください'),
-      ...(list.length ? list.map(mineCard) : [el('div', { class: 'empty' }, 'いま振られているタスクはありません')]),
+      ...withDone(list.filter(t => t.state !== '完了'), list.filter(t => t.state === '完了'), mineCard, 'いま振られているタスクはありません'),
     ];
   }
 
@@ -280,7 +291,7 @@
       ta.value = tReport;
       c.append(ta, el('div', { class: 'actions' },
         el('button', { class: 'btn sub', disabled: busy, onclick: () => { tDoneOpen = ''; tReport = ''; renderTasks(); } }, 'やめる'),
-        el('button', { class: 'btn ok', disabled: busy, onclick: () => act('status', { id: t.id, status: '完了', report: tReport }, '完了にしました。') },
+        el('button', { class: 'btn ok', disabled: busy, onclick: () => act('status', { id: t.id, status: '完了', report: tReport }, '完了にしました。まちがえたときは、下の「完了したもの」から戻せます。') },
           busy ? '送信中…' : '完了を報告')));
       setTimeout(() => ta.focus(), 0);
       return c;
@@ -312,7 +323,7 @@
     return [
       el('button', { class: 'newbtn', onclick: () => openCompose(null) }, '＋ タスクを振る'),
       el('div', { class: 'note' }, 'あなたが振ったタスクです。振った人と振られた人にだけ表示されます'),
-      ...(groups.length ? groups.map(groupCard) : [el('div', { class: 'empty' }, 'まだ振ったタスクはありません')]),
+      ...withDone(groups.filter(g => g.done < g.total), groups.filter(g => g.done === g.total), groupCard, 'まだ振ったタスクはありません'),
     ];
   }
 
