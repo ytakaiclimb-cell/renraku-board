@@ -12,7 +12,6 @@
   const PUSH_TOKEN_KEY = 'renraku_board_push';      // この端末の通知の宛先（Firebaseのトークン）
   const PUSH_CHECK_KEY = 'renraku_board_push_check'; // 最後に宛先を確かめた日
   const PUSH_HIDE_KEY = 'renraku_board_push_hide';   // 「あとで」を押した時刻
-  const PUSH_WELCOME_KEY = 'renraku_board_push_welcome'; // はじめての案内（画面いっぱい）を出した
   const sample = !inGas && !useApi;
 
   const supported = 'serviceWorker' in navigator && 'Notification' in window && 'PushManager' in window;
@@ -152,31 +151,6 @@
         el('button', { class: 'btn', onclick: () => { localStorage.setItem(PUSH_HIDE_KEY, String(Date.now())); render(); } }, 'あとで')));
   }
 
-  /* ---- はじめて入ったときに1回だけ、画面いっぱいで通知をすすめる ---- */
-  let welcomeBox = null;
-  function fillWelcome() {
-    if (!welcomeBox) return;
-    const done = isOn();
-    welcomeBox.firstChild.replaceChildren(
-      el('div', { style: 'font-size:40px;text-align:center' }, '🔔'),
-      el('h2', { style: 'margin:4px 0 8px;text-align:center;font-size:20px' }, done ? '通知がオンになりました' : 'スマホの通知をオンにしてください'),
-      !done && el('p', { style: 'margin:0 0 8px' }, '新しい連絡やシフト募集が来たら、すぐにスマホに知らせが届きます。見逃しがなくなります。'),
-      error && el('div', { class: 'msg' }, error),
-      ...pushParts(),
-      el('button', { class: 'btn' + (done ? ' main' : ''), style: 'width:100%;margin-top:10px', onclick: closeWelcome }, done ? '閉じる' : 'あとで（歯車マークの設定からもできます）'));
-  }
-  function closeWelcome() { if (welcomeBox) welcomeBox.remove(); welcomeBox = null; pushMsg = ''; render(); }
-  function maybeWelcome() {
-    if ((sample && !/[?&]welcome/.test(location.search)) || welcomeBox || !me || view !== 'notice' || isOn() || canRestore()) return;
-    if (localStorage.getItem(PUSH_WELCOME_KEY)) return;
-    if (document.querySelector('div[style*="z-index:1000"]')) return; // アップデートのお知らせが出ているときは、次に開いたとき
-    localStorage.setItem(PUSH_WELCOME_KEY, String(Date.now()));
-    welcomeBox = el('div', { style: 'position:fixed;inset:0;z-index:1001;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px' },
-      el('div', { class: 'card', style: 'max-width:420px;width:100%;max-height:90vh;overflow:auto;margin:0' }));
-    document.body.append(welcomeBox);
-    fillWelcome();
-  }
-
   function step(n, text) {
     return el('li', {}, el('span', { class: 'num' }, n), el('span', {}, text));
   }
@@ -218,6 +192,8 @@
     return box;
   }
   window.pushParts = pushParts;
+  window.pushIsOn = isOn;
+  window.pushSupported = supported || sample;
 
   function renderPush() {
     show(
@@ -231,12 +207,11 @@
   const origRender = render, origGo = go, origLogout = logout;
 
   render = function () {
-    if (welcomeBox) fillWelcome();
     if (view === 'push') { renderNav(); renderPush(); return; }
     origRender();
-    if (view === 'notice' && !welcomeBox) setTimeout(maybeWelcome, 1500);
     if (view === 'notice') {
-      const b = banner();
+      // 「はじめの設定」（guide.js）が残っているときは、そちらの帯を出す
+      const b = (window.guideBar && guideBar()) || banner();
       if (b) app.prepend(b);
       else if (isOn()) app.append(el('div', { class: 'pushfoot' }, '🔔 通知オン ・ ',
         el('a', { href: '#', onclick: e => { e.preventDefault(); go('settings'); } }, '設定')));
@@ -253,7 +228,6 @@
   };
 
   logout = function () {
-    localStorage.removeItem(PUSH_WELCOME_KEY);
     // 別の人がこの端末で入ったときに、前の人の通知が届かないようにする
     turnOff(true);
     return origLogout();

@@ -138,6 +138,11 @@
           el('button', { class: 'btn sub', onclick: () => {
             if (confirm(me + ' さんをやめて、名前を選ぶ画面に戻りますか？')) logout();
           } }, '別の人に切り替える'))),
+      typeof openGuide === 'function' && el('div', { class: 'card' },
+        el('h2', { style: 'margin:0 0 4px' }, 'はじめの設定・使い方'),
+        el('div', { class: 'meta' }, 'ホーム画面に置く・暗証番号・通知の設定と、使い方をもう一度見られます'),
+        el('div', { class: 'actions' },
+          el('button', { class: 'btn sub', onclick: () => openGuide() }, 'はじめの設定を見る'))),
       typeof openUpdates === 'function' && el('div', { class: 'card' },
         el('h2', { style: 'margin:0 0 4px' }, 'アップデートのお知らせ'),
         el('div', { class: 'meta' }, '最近変わったことを見直せます'),

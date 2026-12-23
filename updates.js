@@ -8,6 +8,16 @@
 (function () {
   const UPDATES = [
     {
+      id: '2026-12-23',
+      title: '12/23 のアップデート（はじめの設定）',
+      all: [
+        'ボードを開くと「はじめの設定」が出るようになりました。「ホーム画面に置く」「暗証番号を自分の番号にする」「通知をオンにする」を、画面の案内どおりに進めるだけで済ませられます',
+        '暗証番号をもう変えた人は「もう自分の番号に変えてある」を押してください。あとから見直すときは、歯車マークの設定の「はじめの設定・使い方」から開けます',
+        '出勤して打刻をするときに、1回ボードを開いて、新しい連絡がないか確認してください',
+      ],
+      admin: [],
+    },
+    {
       id: '2026-12-22-3',
       title: '12/22 のアップデート（はじめは「連絡」だけに）',
       all: [
@@ -208,8 +218,11 @@
 
   // 入ったあと、まだ見ていなければ1回だけ出す
   const origNav = renderNav;
+  const sampleOnly = !inGas && !useApi && !/[?&]guide/.test(location.search);
   renderNav = function () {
     origNav();
+    // はじめて入った人には過去のお知らせは出さない（「はじめの設定」だけを出す）
+    if (me && !sampleOnly && localStorage.getItem(seenKey()) === null) localStorage.setItem(seenKey(), latestFor().id);
     if (me && !shownNow && localStorage.getItem(seenKey()) !== latestFor().id) {
       shownNow = true;
       setTimeout(() => { if (me && localStorage.getItem(seenKey()) !== latestFor().id) open(); }, 300);
