@@ -39,7 +39,7 @@
     : !!(window.pushIsOn && pushIsOn());
   const left = () => steps().filter(s => !isDone(s));
 
-  let box = null, at = 'top', skipped = [];
+  let box = null, at = 'top', skipped = [], movieOnly = false;
 
   const big = (label, fn, cls) => el('button', { class: 'btn ' + (cls || 'main'), style: 'width:100%;margin-top:12px', onclick: fn }, label);
   const small = (label, fn) => el('button', { class: 'linkbtn', style: 'width:100%;min-height:44px;margin-top:6px', onclick: fn }, label);
@@ -122,21 +122,70 @@
         'シフト募集は、「出れる」「時間指定あり」「出れない」のどれかを押す']),
       rest.length > 0 && el('p', { class: 'pushnote' }, 'まだの設定：' + rest.map(s => LABEL[s]).join('・') + '。連絡の画面の上から、続きができます。'),
       el('p', { class: 'pushnote' }, 'この案内は、右上の歯車マーク（設定）からいつでも見られます。'),
+      big('動画で見る', () => move('movies'), 'sub'),
       big('ボードを見る', close)];
+  }
+
+  /* ---- 使い方の動画（video/ の中。押したときに初めて読み込む） ---- */
+  const hid = key => typeof hiddenItem === 'function' && hiddenItem(key);
+  const boss = () => !!(isAdmin && myInfo && ['店長', 'SV', '本部'].includes(myInfo.role));
+  /** [ファイル名, 題名, 秒, この人に出すか]。店で使わない項目の動画は出さない */
+  const MOVIES = [
+    ['renraku', '連絡の読み方・シフト募集の返事', 42, () => true],
+    ['daily', 'やること', 32, () => !hid('daily')],
+    ['task', 'タスク・ToDo', 44, () => !storeOff('tasks')],
+    ['handover', '申し送り', 24, () => !hid('handover')],
+    ['manual', 'マニュアル', 24, () => !hid('manual')],
+  ];
+  const BOSS_MOVIES = [
+    ['compose', '連絡を出す', 44, boss],
+    ['reads', 'だれが読んだかを確かめる・質問に答える', 30, boss],
+    ['decide', 'シフト募集の人を決める', 23, boss],
+    ['assign', 'タスクを振る', 40, () => boss() && !storeOff('tasks')],
+    ['staff', 'スタッフを追加する', 34, boss],
+  ];
+  let movie = null;
+
+  function moviesPage() {
+    const row = m => el('button', { class: 'btn sub', style: 'width:100%;margin-top:8px;display:flex;align-items:center;gap:10px;text-align:left;min-height:48px',
+      onclick: () => { movie = m; move('movie'); } },
+      el('span', { style: 'color:var(--blue, #007aff)', 'aria-hidden': 'true' }, '▶'), el('span', { style: 'flex:1' }, m[1]),
+      el('span', { class: 'meta', style: 'margin:0;white-space:nowrap' }, m[2] + '秒'));
+    const all = MOVIES.filter(m => m[3]()), mine = BOSS_MOVIES.filter(m => m[3]());
+    return [
+      el('h2', {}, '使い方の動画'),
+      el('p', { class: 'pushnote' }, '見たいものを押してください。音は出ません。'),
+      mine.length > 0 && el('h3', { style: 'margin:14px 0 0;font-size:15px' }, 'みんな'),
+      ...all.map(row),
+      mine.length > 0 && el('h3', { style: 'margin:20px 0 0;font-size:15px' }, '店長・SV・本部'),
+      ...mine.map(row),
+      movieOnly ? big('閉じる', close) : big('もどる', () => move('use'))];
+  }
+
+  function moviePage() {
+    const v = el('video', { src: 'video/' + movie[0] + '.mp4?v=1', controls: true, playsinline: true, autoplay: true, 'aria-label': movie[1] + 'の動画',
+      style: 'display:block;width:100%;aspect-ratio:9/16;max-height:62vh;background:#eaf1fb;border-radius:14px;margin-top:8px',
+      onerror: () => { v.replaceWith(el('div', { class: 'msg' }, '動画を読み込めませんでした。電波のよい所で、もう一度開いてください。')); } });
+    v.muted = true;
+    return [
+      el('h2', {}, movie[1]),
+      v,
+      big('動画の一覧にもどる', () => move('movies'))];
   }
 
   function draw() {
     if (!box) return;
     const all = steps(), i = all.indexOf(at);
-    const page = { top: topPage, home: homePage, pin: pinPage, push: pushPage, use: usePage }[at];
+    const page = { top: topPage, home: homePage, pin: pinPage, push: pushPage, use: usePage, movies: moviesPage, movie: moviePage }[at];
     box.firstChild.replaceChildren(...[
       i >= 0 && el('div', { class: 'meta', style: 'margin:0' }, 'はじめの設定　' + (i + 1) + ' / ' + all.length),
       ...page().flat()].filter(Boolean));
   }
 
-  function open() {
+  function open(page) {
     if (box) box.remove();
-    at = 'top'; skipped = []; error = '';
+    movieOnly = page === 'movies';
+    at = movieOnly ? 'movies' : 'top'; skipped = []; error = '';
     box = el('div', { style: 'position:fixed;inset:0;z-index:1001;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px' },
       el('div', { class: 'card guide', role: 'dialog', 'aria-label': 'はじめの設定', style: 'max-width:420px;width:100%;max-height:90vh;overflow:auto;margin:0' }));
     document.body.append(box);
@@ -148,7 +197,8 @@
     box = null; error = '';
     render();
   }
-  window.openGuide = open;
+  window.openGuide = () => open();
+  window.openMovie = () => open('movies');
 
   const wanted = () => me && myInfo && !quiet && get(SHARED) !== '1' && get(k('guideDone')) !== '1';
 
@@ -174,7 +224,7 @@
     return el('div', { class: 'pushbar' },
       el('div', { class: 'pushbar-t' }, 'はじめの設定が、あと' + n + 'つあります'),
       el('div', { class: 'pushbar-b' },
-        el('button', { class: 'btn main', onclick: open }, '続きをする'),
+        el('button', { class: 'btn main', onclick: () => open() }, '続きをする'),
         el('button', { class: 'btn', onclick: () => { put(k('guideHide'), String(Date.now())); render(); } }, 'あとで')));
   };
 

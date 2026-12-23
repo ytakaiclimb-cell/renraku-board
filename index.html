@@ -233,7 +233,8 @@
   .btn.no { background: #fff; color: #4b5563; border: 1px solid #d1d5db; }
   .btn.time { background: #fff; color: #1e40af; border: 1px solid #93c5fd; }
   .actions.shift { flex-wrap: wrap; }
-  .actions.shift .btn { min-width: 30%; }
+  .actions.shift .btn { min-width: 30%; padding: 12px 2px; font-size: 14.5px; letter-spacing: 0; white-space: nowrap; }
+  @media (max-width: 359px) { .actions.shift .btn { font-size: 12.5px; } }
   .myreply { margin-top: 12px; padding: 10px; border-radius: 10px; background: #f9fafb; border: 1px solid #e5e7eb; font-size: 15px; }
   .myreply b { font-size: 16px; }
   .myreply .change { margin-left: 8px; background: none; border: none; color: #2563eb; font-size: 14px; text-decoration: underline; }
@@ -1641,7 +1642,7 @@ function replyList(list, n) {
     decided.includes(r.name) ? '✓ ' + r.name + '（決定）' : r.name, r.note ? el('small', {}, r.note) : null);
   const canPick = n && n.canEdit !== false;
   return el('div', { class: 'replies' },
-    decided.length > 0 && el('div', { class: 'decided' }, '決定：' + decided.join('、') + '（まだ返事していない人には「埋まりました」と出ます）'),
+    decided.length > 0 && el('div', { class: 'decided' }, '決定：' + decided.join('、') + '（ほかの人には「埋まりました」と出ます）'),
     canPick && (who('出れる').length + time.length) > 0 && el('div', { class: 'hint', style: 'margin:0 0 4px' }, '名前を押すと「決定」になり、その人に通知が届きます'),
     el('div', {}, el('span', { class: 'n', style: 'color:#166534' }, '出れる ' + who('出れる').length),
       canPick ? el('div', { class: 'picks' }, who('出れる').map(pick)) : names(who('出れる'))),
@@ -1884,15 +1885,15 @@ function renderManuals() {
 if (me) { loadCache(); go('notice'); } else showLogin();
 </script>
 <!-- 画面のファイルを変えて本番に出すときは、下の ?v= の数字を全部そろえて新しくする（スマホに古いファイルが残らないように） -->
-<script src="tasks.js?v=2026122303"></script>
-<script src="daily.js?v=2026122303"></script>
-<script src="weekly.js?v=2026122303"></script>
-<script src="push-config.js?v=2026122303"></script>
-<script src="push.js?v=2026122303"></script>
-<script src="pin.js?v=2026122303"></script>
-<script src="staff.js?v=2026122303"></script>
-<script src="guide.js?v=2026122303"></script>
-<script src="settings.js?v=2026122303"></script>
-<script src="updates.js?v=2026122303"></script>
+<script src="tasks.js?v=2026122304"></script>
+<script src="daily.js?v=2026122304"></script>
+<script src="weekly.js?v=2026122304"></script>
+<script src="push-config.js?v=2026122304"></script>
+<script src="push.js?v=2026122304"></script>
+<script src="pin.js?v=2026122304"></script>
+<script src="staff.js?v=2026122304"></script>
+<script src="guide.js?v=2026122304"></script>
+<script src="settings.js?v=2026122304"></script>
+<script src="updates.js?v=2026122304"></script>
 </body>
 </html>

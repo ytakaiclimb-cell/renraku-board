@@ -142,6 +142,7 @@
         el('h2', { style: 'margin:0 0 4px' }, 'はじめの設定・使い方'),
         el('div', { class: 'meta' }, 'ホーム画面に置く・暗証番号・通知の設定と、使い方をもう一度見られます'),
         el('div', { class: 'actions' },
+          el('button', { class: 'btn sub', onclick: () => openMovie() }, '使い方の動画'),
           el('button', { class: 'btn sub', onclick: () => openGuide() }, 'はじめの設定を見る'))),
       typeof openUpdates === 'function' && el('div', { class: 'card' },
         el('h2', { style: 'margin:0 0 4px' }, 'アップデートのお知らせ'),
