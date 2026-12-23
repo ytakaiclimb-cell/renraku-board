@@ -150,7 +150,7 @@
     if (!me || storeOff('daily')) return;
     const n = leftCount();
     const btn = el('button', { class: view === 'daily' ? 'on' : '', 'data-view': 'daily', onclick: () => go('daily') },
-      'やること', n ? el('span', { class: 'count' }, n) : null);
+      navIcon('daily'), 'やること', n ? el('span', { class: 'count' }, n) : null);
     // 「連絡」のすぐ右に置く（いちばん使うので）
     const first = nav.firstElementChild;
     if (first && first.nextSibling) nav.insertBefore(btn, first.nextSibling); else nav.append(btn);

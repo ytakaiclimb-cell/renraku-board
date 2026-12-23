@@ -150,7 +150,7 @@
     if (!showTab()) return;
     const n = openCount() + (todoOn() ? openTodos() : 0);
     nav.append(el('button', { class: view === 'tasks' ? 'on' : '', onclick: () => go('tasks') },
-      'タスク', n ? el('span', { class: 'count' }, n) : null));
+      navIcon('tasks'), 'タスク', n ? el('span', { class: 'count' }, n) : null));
   };
 
   render = function () {

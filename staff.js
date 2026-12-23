@@ -217,7 +217,7 @@
   renderNav = function () {
     origNav();
     if (!canUse()) return;
-    nav.append(el('button', { class: view === 'staff' ? 'on' : '', onclick: () => go('staff') }, 'スタッフ'));
+    nav.append(el('button', { class: view === 'staff' ? 'on' : '', onclick: () => go('staff') }, navIcon('staff'), 'スタッフ'));
   };
 
   logout = function () {

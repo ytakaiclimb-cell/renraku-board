@@ -253,11 +253,6 @@
   .pushbar-t { font-weight: 700; color: #1f3a5f; margin-bottom: 8px; }
   .pushbar-b { display: flex; gap: 8px; }
   .pushbar-b .btn { flex: 1; }
-  .sortbar { display: flex; align-items: center; gap: 6px; margin: -4px 0 12px; font-size: 13px; color: var(--ink3); overflow-x: auto; }
-  .sortbar span { flex: none; margin-right: 2px; }
-  .sortbar button { flex: none; padding: 4px 10px; border-radius: 999px; border: none; background: transparent; color: var(--ink2);
-                    font-size: 13px; font-weight: 600; font-family: inherit; }
-  .sortbar button.on { background: #fff; color: var(--blue); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
   .pastn { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 10px;
            background: #d1d1d6; color: #3a3a3c; font-size: 12px; line-height: 20px; }
   .pushfoot { text-align: center; font-size: 12px; color: #6f6a61; margin: 14px 0 4px; }
@@ -272,7 +267,7 @@
 
   /* ===== 見た目の仕上げ（iPhoneのリマインダー・Notion風）=====
      色の決まり：本部=紫 / SV=オレンジ / 店長=青 / スタッフ=緑 / 重要=赤 */
-  :root { --bg: #f2f2f7; --card: #fff; --ink: #1c1c1e; --ink2: #6e6e73; --ink3: #8e8e93; --line: #e5e5ea;
+  :root { --bg: #f2f2f7; --card: #fff; --ink: #1c1c1e; --ink2: #505055; --ink3: #66666b; --line: #e5e5ea;
           --blue: #007aff; --red: #ff3b30; --green: #34c759; --orange: #ff9500; --purple: #5e5ce6; --teal: #30b0c7;
           --r-本部: #5e5ce6; --r-SV: #ff9500; --r-店長: #007aff; --r-社員: #5856d6; --r-準社員: #30b0c7; --r-スタッフ: #34c759; }
   body { background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; letter-spacing: .01em; }
@@ -294,28 +289,33 @@
   .storepick span { color: var(--ink3); font-weight: 600; }
   .storepick select { border: none; background-color: #e3e3e8; color: var(--ink); border-radius: 12px;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23007aff' stroke-width='2'%3E%3Cpath d='M2 4l4 4 4-4'/%3E%3C/svg%3E"); }
+  /* 小さい文字：読みやすい大きさと濃さにそろえる */
+  .meta, .pushnote, .from .who2, .namegroup .st, .vlink .s { font-size: 14px; color: var(--ink2); }
+  .from .when, .pushfoot { font-size: 13px; color: var(--ink3); }
   /* 下：すりガラスのタブ */
   nav { background: rgba(249,249,251,.9); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
         border-top: .5px solid rgba(60,60,67,.2); }
   nav button { color: var(--ink3); font-weight: 600; }
   nav button.on { color: var(--blue); }
   nav button.on::before { display: none; }
+  nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0;
+               font-size: 12px; line-height: 1.3; white-space: nowrap; }
+  nav .ico { height: 25px; } nav .ico svg { display: block; width: 25px; height: 25px; }
+  nav button .count { top: 1px; left: 50%; margin-left: 5px; }
   .count { background: var(--red); font-weight: 700; }
-  /* 差出人のタイル（リマインダーの「今日」「予定」のような四角） */
-  .filters.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; overflow: visible; margin: 0 0 16px; padding: 0; }
-  .filters.tiles .tile { display: grid; min-height: 0; flex: initial; font-size: inherit; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: center; gap: 6px 8px;
-          padding: 10px 12px; border-radius: 14px; border: none; background: var(--card); text-align: left; font-family: inherit;
-          box-shadow: 0 1px 2px rgba(0,0,0,.04); color: var(--ink); transition: transform .1s; }
-  .filters.tiles .tile:active { transform: scale(.97); }
-  .tile .ic { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-              color: #fff; font-size: 12px; font-weight: 800; background: var(--c, #8e8e93); }
-  .tile .num { justify-self: end; font-size: 26px; font-weight: 800; line-height: 1; color: var(--ink); }
-  .tile .lb { grid-column: 1 / -1; font-size: 15px; font-weight: 700; color: var(--ink2); }
-  .filters.tiles .tile.on { background: var(--c, #3a3a3c); color: #fff; }
-  .tile.on .ic { background: rgba(255,255,255,.28); }
-  .tile.on .num, .tile.on .lb { color: #fff; }
-  .filters:not(.tiles) button { border: none; background: #e3e3e8; color: var(--ink); font-weight: 600; }
-  .filters:not(.tiles) button.on { background: var(--ink); color: #fff; }
+  /* 連絡の一番上：まだの数と並び順 */
+  .lead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 2px 10px; min-height: 38px; }
+  .lead h2 { margin: 0; font-size: 20px; font-weight: 800; line-height: 1.2; }
+  .lead h2 b { font-size: 32px; color: var(--red); margin: 0 2px; vertical-align: -2px; }
+  .lead.clear h2 { color: #1c7c34; }
+  .sortsel { flex: none; min-height: 36px; padding: 0 24px 0 8px; border: none; border-radius: 10px; background: transparent; color: var(--blue); font: inherit; font-size: 14px; font-weight: 600;
+    appearance: none; -webkit-appearance: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23007aff' stroke-width='2'%3E%3Cpath d='M2 4l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 6px center; }
+  /* 差出人で絞り込む（横1行） */
+  .filters.pills { margin-bottom: 12px; scrollbar-width: none; } .filters.pills::-webkit-scrollbar { display: none; }
+  .filters.pills .pill { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; }
+  .pill i { width: 9px; height: 9px; border-radius: 50%; } .pill b { font-weight: 800; }
+  .filters button { border: none; background: #e3e3e8; color: var(--ink); font-weight: 600; }
+  .filters button.on { background: var(--ink); color: #fff; }
   /* 未確認／確認済み：iPhoneの切り替えスイッチ風 */
   .tabs { gap: 0; padding: 2px; border-radius: 10px; background: #e3e3e8; }
   .tabs button { border: none; background: none; border-radius: 8px; padding: 7px; color: var(--ink); font-weight: 600; }
@@ -337,10 +337,10 @@
   .ibrow:active { background: rgba(0,0,0,.04); }
   .ibtop { display: flex; align-items: center; gap: 6px; }
   .ibtop b { font-size: 15px; }
-  .ibst { font-size: 12px; color: var(--ink2); }
-  .ibat { margin-left: auto; font-size: 12px; color: var(--ink3); }
+  .ibst { font-size: 13px; color: var(--ink2); }
+  .ibat { margin-left: auto; font-size: 13px; color: var(--ink3); }
   .ibtext { margin-top: 3px; font-size: 14px; color: var(--ink); }
-  .ibtitle { margin-top: 2px; font-size: 13px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ibtitle { margin-top: 2px; font-size: 14px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ibmore { display: block; margin: 4px auto 6px; }
   .card.jump { box-shadow: 0 0 0 2px var(--blue); }
   .decided { margin: 10px 0 4px; padding: 8px 10px; border-radius: 10px; background: #ececef; color: var(--ink2); font-size: 14px; font-weight: 600; }
@@ -407,10 +407,11 @@
   .pushfoot a { color: var(--blue); }
   /* タブが6つ以上のとき（管理者）は文字を小さく */
   nav:has(> button:nth-child(6)) button { font-size: 11px; letter-spacing: -0.3px; }
+  @media (max-width: 359px) { nav:has(> button:nth-child(6)) button { font-size: 9px; letter-spacing: -0.5px; } }
 
   /* ===== ダークモード（設定で「暗い」か「スマホに合わせる」のとき、<html data-theme="dark">） ===== */
   html[data-theme=dark] { color-scheme: dark;
-    --bg: #000; --card: #1c1c1e; --card2: #2c2c2e; --fill: #3a3a3c; --ink: #f2f2f7; --ink2: #aeaeb2; --ink3: #8e8e93; --line: #38383a;
+    --bg: #000; --card: #1c1c1e; --card2: #2c2c2e; --fill: #3a3a3c; --ink: #f2f2f7; --ink2: #c7c7cc; --ink3: #a6a6ab; --line: #38383a;
     --blue: #0a84ff; --red: #ff453a; --green: #30d158; --orange: #ff9f0a; --purple: #7d7aff; --teal: #40c8e0; }
   html[data-theme=dark] body { background: var(--bg); color: var(--ink); }
   html[data-theme=dark] .top { background: rgba(18,18,20,.86); border-bottom-color: rgba(255,255,255,.12); }
@@ -420,18 +421,17 @@
   html[data-theme=dark] .who .topbtn:active { background: var(--fill); }
   html[data-theme=dark] .storepick select option { color: var(--ink); background: var(--card); }
   html[data-theme=dark] .card, html[data-theme=dark] .login, html[data-theme=dark] details, html[data-theme=dark] .newbtn,
-  html[data-theme=dark] .filters.tiles .tile, html[data-theme=dark] .pushbar { background: var(--card); color: var(--ink); box-shadow: none; }
-  html[data-theme=dark] .filters.tiles .tile.on { background: var(--c, #48484a); color: #fff; }
-  html[data-theme=dark] .tile .num { color: var(--ink); } html[data-theme=dark] .tile.on .num { color: #fff; }
+  html[data-theme=dark] .pushbar { background: var(--card); color: var(--ink); box-shadow: none; }
+  html[data-theme=dark] .lead.clear h2 { color: #30d158; }
+  html[data-theme=dark] .sortsel { background-color: transparent !important; color: var(--blue) !important; }
   html[data-theme=dark] .newbtn { color: var(--blue); }
-  html[data-theme=dark] .tabs, html[data-theme=dark] .filters:not(.tiles) button, html[data-theme=dark] .chips button,
+  html[data-theme=dark] .tabs, html[data-theme=dark] .filters button, html[data-theme=dark] .chips button,
   html[data-theme=dark] button.cat, html[data-theme=dark] .catnav button, html[data-theme=dark] .group.common { background: var(--card2); color: var(--ink); border-color: var(--line); }
   html[data-theme=dark] .tabs button { color: var(--ink2); }
   html[data-theme=dark] .tabs button.on { background: #636366; color: #fff; box-shadow: none; }
-  html[data-theme=dark] .filters:not(.tiles) button.on { background: var(--ink); color: #000; }
+  html[data-theme=dark] .filters button.on { background: var(--ink); color: #000; }
   html[data-theme=dark] .chips button.on { background: var(--blue); color: #fff; }
   html[data-theme=dark] .group { background: var(--fill); color: #fff; }
-  html[data-theme=dark] .sortbar button.on { background: var(--card2); }
   html[data-theme=dark] .pastn { background: var(--fill); color: var(--ink); }
   html[data-theme=dark] .meta, html[data-theme=dark] .note, html[data-theme=dark] .hint, html[data-theme=dark] .empty, html[data-theme=dark] .loading,
   html[data-theme=dark] .snippet, html[data-theme=dark] .ho-head, html[data-theme=dark] .cat, html[data-theme=dark] .preview-label,
@@ -1054,10 +1054,26 @@ function refresh() {
 }
 
 /* ---- 画面切り替え ---- */
+/** 下のメニューの絵 */
+const NAV_ICON = {
+  notice: '<path d="M6 9.5a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4s2-1.500 2-6.500M10 19.500a2.200 2.200 0 0 0 4 0"/>',
+  daily: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.500 12.200 2.500 2.500 4.700-5.200"/>',
+  manage: '<path d="M20.500 3.500 3.500 10.200l6.700 3.100 3.100 6.700zM20.500 3.500 10.200 13.300"/>',
+  handover: '<path d="M5 4.500h14a1.500 1.500 0 0 1 1.500 1.500v9a1.500 1.500 0 0 1-1.500 1.500h-7L7.500 20v-3.500H5A1.500 1.500 0 0 1 3.500 15V6A1.500 1.500 0 0 1 5 4.500M8 9h8M8 12.500h5"/>',
+  manual: '<path d="M12 6.500C10 5 7 4.500 3.500 4.800v13.400c3.500-.3 6.500.2 8.500 1.700 2-1.500 5-2 8.500-1.700V4.800C17 4.500 14 5 12 6.500zM12 6.500v13.400"/>',
+  tasks: '<path d="M10 6h10M10 12h10M10 18h10M3.500 6l1.200 1.200L7 4.800M3.500 12l1.200 1.200L7 10.800M3.500 18l1.200 1.200L7 16.800"/>',
+  staff: '<circle cx="9" cy="8.500" r="3.500"/><path d="M2.500 19.500c.4-3.600 3-5.500 6.500-5.500s6.100 1.900 6.500 5.500M15.500 5.300a3.500 3.500 0 0 1 0 6.400M18 14.600c2 .8 3.200 2.500 3.500 4.900"/>',
+};
+function navIcon(key) {
+  const s = el('span', { class: 'ico', 'aria-hidden': 'true' });
+  s.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + NAV_ICON[key] + '</svg>';
+  return s;
+}
+
 function renderNav() {
   const todo = notices ? notices.filter(n => !isDone(n) && !isPast(n)).length : 0;
   const item = (key, label, badge) => el('button', { class: view === key ? 'on' : '', 'data-view': key, onclick: () => go(key) },
-    label, badge ? el('span', { class: 'count' }, badge) : null);
+    navIcon(key), label, badge ? el('span', { class: 'count' }, badge) : null);
   setBadge(me && notices ? todo : 0);
   const items = [item('notice', '連絡', todo), item('handover', '申し送り'), item('manual', 'マニュアル')];
   if (isAdmin) items.splice(1, 0, item('manage', '出した連絡'));
@@ -1256,13 +1272,13 @@ function renderNotices() {
   if (tab === 'past' && !past.length) tab = 'todo';
   const list = sortList(tab === 'past' ? past : tab === 'todo' ? todo : done);
   const todoOf = r => all.filter(n => !isDone(n) && !isPast(n) && (!r || pick(n, r))).length;
-  // 差出人ごとのタイル（色：本部=紫 / SV=オレンジ / 店長=青 / その他=灰）
-  const tileColor = { '': '#3a3a3c', '!': 'var(--red)', '本部': 'var(--r-本部)', 'SV': 'var(--r-SV)', '店長': 'var(--r-店長)', '社員': 'var(--r-社員)', '準社員': 'var(--r-準社員)', 'スタッフ': 'var(--r-スタッフ)' };
-  const chip = (r, label) => el('button', { class: 'tile' + (fromFilter === r ? ' on' : ''), style: '--c:' + (tileColor[r] || '#8e8e93'),
-    onclick: () => { fromFilter = r; render(); } },
-    el('span', { class: 'ic', 'aria-hidden': 'true' }, r === '!' ? '!' : r ? r.slice(0, 2) : '全'),
-    el('span', { class: 'num' }, todoOf(r)),
-    el('span', { class: 'lb' }, label));
+  // 差出人で絞り込むボタン（色の丸：本部=紫 / SV=オレンジ / 店長=青。数字はまだの数）
+  const dot = { '!': 'var(--red)', '本部': 'var(--r-本部)', 'SV': 'var(--r-SV)', '店長': 'var(--r-店長)', '社員': 'var(--r-社員)', '準社員': 'var(--r-準社員)', 'スタッフ': 'var(--r-スタッフ)' };
+  const chip = (r, label) => el('button', { class: 'pill' + (fromFilter === r ? ' on' : ''), 'aria-pressed': String(fromFilter === r),
+    onclick: () => { const x = nowX(); fromFilter = r; render(); document.querySelector('.filters.pills').scrollLeft = x; } },
+    r && el('i', { style: 'background:' + (dot[r] || '#8e8e93'), 'aria-hidden': 'true' }), label, r && todoOf(r) > 0 && el('b', {}, todoOf(r)));
+  const nowX = () => { const f = document.querySelector('.filters.pills'); return f ? f.scrollLeft : 0; };
+  const left = todoOf('');
   show(
     error && el('div', { class: 'msg' }, error),
     notice && el('div', { class: 'ok-msg' }, notice,
@@ -1271,20 +1287,22 @@ function renderNotices() {
         'LINEで知らせる')),
     inboxBox(),
     typeof weeklyButton === 'function' && weeklyButton(),
-    (roles.length > 1 || hasImp) && el('div', { class: 'filters tiles' }, chip('', 'すべて'), hasImp && chip('!', '重要'),
-      roles.length > 1 && roles.map(r => chip(r, r === 'その他' ? r : r + 'から'))),
+    el('div', { class: 'lead' + (left ? '' : ' clear') },
+      left ? el('h2', {}, '未確認 ', el('b', {}, left), '件') : el('h2', {}, all.length ? '✓ 全部確認しました' : '連絡はまだありません'),
+      list.length > 1 && el('select', { class: 'sortsel', 'aria-label': '並び順', onchange: e => { sortBy = e.target.value; localStorage.setItem(SORT_KEY, sortBy); render(); } },
+        [['due', '期限が近い順'], ['important', '重要度順'], ['new', '投稿順']].map(([k, label]) =>
+          el('option', { value: k, selected: sortBy === k }, label)))),
     el('div', { class: 'tabs' },
-      el('button', { class: tab === 'todo' ? 'on' : '', onclick: () => { tab = 'todo'; render(); } },
-        '未確認', todo.length ? el('span', { class: 'count' }, todo.length) : null),
+      el('button', { class: tab === 'todo' ? 'on' : '', onclick: () => { tab = 'todo'; render(); } }, '未確認'),
       el('button', { class: tab === 'done' ? 'on' : '', onclick: () => { tab = 'done'; render(); } }, '確認済み'),
       past.length > 0 && el('button', { class: tab === 'past' ? 'on' : '', onclick: () => { tab = 'past'; render(); } },
         '過去', el('span', { class: 'pastn' }, past.length))),
-    list.length > 1 && el('div', { class: 'sortbar' }, el('span', {}, '並び順'),
-      [['due', '期限が近い順'], ['important', '重要度順'], ['new', '投稿順']].map(([k, label]) =>
-        el('button', { class: sortBy === k ? 'on' : '', onclick: () => { sortBy = k; localStorage.setItem(SORT_KEY, k); render(); } }, label))),
+    (roles.length > 1 || hasImp) && el('div', { class: 'filters pills' }, chip('', 'すべて'), hasImp && chip('!', '重要'),
+      roles.length > 1 && roles.map(r => chip(r, r))),
     tab === 'past' && el('div', { class: 'note' }, '期限が過ぎた連絡です。ふだんの一覧には出ません（確認・質問は今まで通りできます）'),
     list.length ? list.map(noticeCard)
-      : el('div', { class: 'empty' }, tab === 'todo' ? '未確認の連絡はありません。おつかれさまです！' : 'まだありません'));
+      : el('div', { class: 'empty' }, tab !== 'todo' ? 'まだありません'
+        : left ? 'この絞り込みでは、未確認の連絡はありません' : '新しい連絡はありません。おつかれさまです！'));
 }
 
 /**
@@ -1866,15 +1884,15 @@ function renderManuals() {
 if (me) { loadCache(); go('notice'); } else showLogin();
 </script>
 <!-- 画面のファイルを変えて本番に出すときは、下の ?v= の数字を全部そろえて新しくする（スマホに古いファイルが残らないように） -->
-<script src="tasks.js?v=2026122301"></script>
-<script src="daily.js?v=2026122301"></script>
-<script src="weekly.js?v=2026122301"></script>
-<script src="push-config.js?v=2026122301"></script>
-<script src="push.js?v=2026122301"></script>
-<script src="pin.js?v=2026122301"></script>
-<script src="staff.js?v=2026122301"></script>
-<script src="guide.js?v=2026122301"></script>
-<script src="settings.js?v=2026122301"></script>
-<script src="updates.js?v=2026122301"></script>
+<script src="tasks.js?v=2026122302"></script>
+<script src="daily.js?v=2026122302"></script>
+<script src="weekly.js?v=2026122302"></script>
+<script src="push-config.js?v=2026122302"></script>
+<script src="push.js?v=2026122302"></script>
+<script src="pin.js?v=2026122302"></script>
+<script src="staff.js?v=2026122302"></script>
+<script src="guide.js?v=2026122302"></script>
+<script src="settings.js?v=2026122302"></script>
+<script src="updates.js?v=2026122302"></script>
 </body>
 </html>
