@@ -279,13 +279,18 @@
   .top { background: rgba(242,242,247,.86); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
          color: var(--ink); border-bottom: .5px solid rgba(60,60,67,.18); }
   header { padding: 10px 16px 12px; }
-  header h1 { font-size: 28px; font-weight: 800; letter-spacing: -.01em; }
+  header h1 { font-size: 24px; font-weight: 800; letter-spacing: -.01em; line-height: 1.25; }
+  header .ttl { min-width: 0; flex: none; }
+  .mename { font-size: 13px; color: var(--ink2); line-height: 1.4; }
+  .mename:empty { display: none; }
   .who { color: var(--ink2); }
   .who .linkbtn { color: var(--blue); text-decoration: none; font-weight: 600; }
-  .who { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
+  .who { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+  .who .storepick { margin: 0; min-width: 0; }
+  .who .storepick select { min-height: 44px; margin: 0; max-width: 170px; padding: 0 32px 0 14px; background-repeat: no-repeat; background-position: right 12px center; text-overflow: ellipsis; }
   .who .topbtn { min-height: 34px; padding: 0 14px; border: none; border-radius: 17px; background: #e3e3e8;
                  color: var(--blue); font-size: 14px; font-weight: 600; }
-  .who .topbtn.gear { width: 36px; height: 36px; min-height: 36px; padding: 0; border-radius: 18px;
+  .who .topbtn.gear { flex: none; width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 22px;
                       display: inline-flex; align-items: center; justify-content: center; }
   .who .topbtn.gear svg { width: 21px; height: 21px; }
   .who .topbtn:active { background: #d1d1d6; }
@@ -307,6 +312,7 @@
   nav .ico { height: 25px; } nav .ico svg { display: block; width: 25px; height: 25px; }
   nav button .count { top: 1px; left: 50%; margin-left: 5px; }
   .count { background: var(--red); font-weight: 700; }
+  .count.soft { background: #6b6b72; }
   /* 連絡の一番上：まだの数と並び順 */
   .lead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 2px 10px; min-height: 38px; }
   .lead h2 { margin: 0; font-size: 20px; font-weight: 800; line-height: 1.2; }
@@ -378,8 +384,11 @@
   .btn.sub, .btn.no { background: #ececef; color: var(--ink); border: none; }
   .btn.time { background: #e0efff; color: #0058c4; border: none; }
   .btn.del { background: #ffe5e3; color: #d70015; border: none; }
-  .newbtn { border: none; border-radius: 14px; background: var(--card); color: var(--blue); font-weight: 700; text-align: left;
-            padding: 14px 16px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  .newbtn { border: none; border-radius: 14px; background: var(--blue); color: #fff; font-weight: 700; text-align: center;
+            padding: 14px 16px; }
+  .tap { min-height: 44px; padding: 0 4px; }
+  .form .linkbtn { text-align: left; }
+  .btn.quiet { flex: none; background: none; color: #d70015; padding-left: 18px; padding-right: 18px; }
   .msg { background: #ffe5e3; color: #b0000f; border-radius: 12px; }
   .ok-msg { background: #e1f6e6; color: #1c6b30; border-radius: 12px; }
   /* 入力欄 */
@@ -426,11 +435,11 @@
   html[data-theme=dark] .who .topbtn { color: var(--blue); }
   html[data-theme=dark] .who .topbtn:active { background: var(--fill); }
   html[data-theme=dark] .storepick select option { color: var(--ink); background: var(--card); }
-  html[data-theme=dark] .card, html[data-theme=dark] .login, html[data-theme=dark] details, html[data-theme=dark] .newbtn,
+  html[data-theme=dark] .card, html[data-theme=dark] .login, html[data-theme=dark] details,
   html[data-theme=dark] .pushbar { background: var(--card); color: var(--ink); box-shadow: none; }
   html[data-theme=dark] .lead.clear h2 { color: #30d158; }
   html[data-theme=dark] .sortsel { background-color: transparent !important; color: var(--blue) !important; }
-  html[data-theme=dark] .newbtn { color: var(--blue); }
+  html[data-theme=dark] .btn.quiet { color: #ff6961; }
   html[data-theme=dark] .tabs, html[data-theme=dark] .filters button, html[data-theme=dark] .chips button,
   html[data-theme=dark] button.cat, html[data-theme=dark] .catnav button, html[data-theme=dark] .group.common { background: var(--card2); color: var(--ink); border-color: var(--line); }
   html[data-theme=dark] .tabs button { color: var(--ink2); }
@@ -493,10 +502,9 @@
 <div class="top">
   <header>
     <div class="row1">
-      <h1>連絡ボード<span class="sync" id="sync"></span></h1>
+      <div class="ttl"><h1><span id="title">連絡ボード</span><span class="sync" id="sync"></span></h1><div class="mename" id="mename"></div></div>
       <div class="who" id="who"></div>
     </div>
-    <div id="storebox"></div>
   </header>
 </div>
 <main id="app"><div class="loading">読み込み中…</div></main>
@@ -528,7 +536,8 @@ let inboxOpen = false;        // 「返答・質問」を開いているか（�
 let jumpTo = '';              // 「出した連絡」で、この連絡までスクロールする
 let syncing = null;           // 読み込み中の Promise
 const pending = {};           // 送信中の返答（裏の更新で元に戻らないように）
-const emptyCompose = () => (composeOther = false, { id: '', title: '', body: '', store: '全店', important: false, due: '', category: '', reply: '', audience: '全員' });
+let composeMore = false;      // 「そのほか」（カテゴリ・ミュート）を開いているか
+const emptyCompose = () => (composeOther = false, composeMore = false, { id: '', title: '', body: '', store: '全店', important: false, due: '', category: '', reply: '', audience: '全員' });
 const SHIFT = 'シフト募集';
 // 返答が済んだ状態（理解した、またはシフト募集に返答した）
 /** 期限が過ぎた連絡（サーバーが日付で判定）。ふだんの一覧から外して「過去の連絡」に入れる */
@@ -574,7 +583,7 @@ const app = document.getElementById('app');
 const who = document.getElementById('who');
 const nav = document.getElementById('nav');
 const syncEl = document.getElementById('sync');
-const storeboxEl = document.getElementById('storebox');
+const titleEl = document.getElementById('title'), meNameEl = document.getElementById('mename');
 
 /* ---- サーバー呼び出し ----
  * Google上で開いたとき：google.script.run を使う
@@ -849,18 +858,26 @@ function show(...nodes) { app.replaceChildren(...nodes.flat().filter(Boolean)); 
 function loading() { show(el('div', { class: 'loading' }, '読み込み中…')); }
 
 /* ---- 上の帯（名前・役割・見ている店舗） ---- */
+const TITLES = { notice: '連絡ボード', daily: 'やること', manage: '出した連絡', handover: '申し送り', manual: 'マニュアル', tasks: 'タスク', staff: 'スタッフ',
+  settings: '設定', pin: '暗証番号', push: '通知', weekly: '週のまとめ', movies: '使い方の動画', movie: '使い方の動画' };
+/** 上の見出し：今いる画面の名前を出す */
+function renderTitle() {
+  titleEl.textContent = !me ? '連絡ボード' : view === 'compose' ? (compose.id ? '連絡を編集' : '連絡を出す') : TITLES[view] || '連絡ボード';
+}
+
 function renderWho() {
   who.replaceChildren();
-  storeboxEl.replaceChildren();
+  meNameEl.textContent = '';
+  renderTitle();
   if (!me) return;
   const role = myInfo && myInfo.role && myInfo.role !== 'スタッフ' ? '・' + myInfo.role : '';
   const area = (myInfo && myInfo.area) || [];
   const shop = area.length > 1 ? '' : ((myInfo && (myInfo.view || myInfo.store)) || '') ;
-  who.append((shop ? shop + '・' : '') + me + ' さん' + role);
+  meNameEl.textContent = (shop ? shop + '・' : '') + me + ' さん' + role;
   if (area.length > 1) {
     const sel = el('select', { 'aria-label': '見ている店舗', onchange: e => switchStore(e.target.value) },
       area.map(s => el('option', { value: s, selected: s === viewStore }, s)));
-    storeboxEl.append(el('label', { class: 'storepick' }, el('span', {}, '見ている店舗（' + area.length + '店舗）'), sel));
+    who.append(el('label', { class: 'storepick' }, sel));
   }
 }
 
@@ -1078,6 +1095,7 @@ function navIcon(key) {
 }
 
 function renderNav() {
+  renderTitle();
   const todo = notices ? notices.filter(n => !isDone(n) && !isPast(n)).length : 0;
   const item = (key, label, badge) => el('button', { class: view === key ? 'on' : '', 'data-view': key, onclick: () => go(key) },
     navIcon(key), label, badge ? el('span', { class: 'count' }, badge) : null);
@@ -1485,7 +1503,8 @@ function renderCompose() {
       el('div', { class: 'badges' },
         compose.important && el('span', { class: 'badge red' }, '重要'),
         compose.reply === SHIFT && el('span', { class: 'badge shift' }, 'シフト募集'),
-        compose.category && el('span', { class: 'badge cat' }, compose.category)),
+        compose.category && compose.category !== myRole && !(myRole === '本部' && compose.category === '本社') && !(myRole === '店長' && compose.category === '店舗')
+          && el('span', { class: 'badge cat' }, compose.category)),
       el('h2', {}, compose.title || '（タイトル）'),
       textBody(compose.body || '（本文）'),
       compose.due && el('div', { class: 'due' }, '期限：' + compose.due.slice(5).replace('-', '/').replace(/^0/, '')),
@@ -1533,9 +1552,14 @@ function renderCompose() {
     catch (e) { error = handleAdminError(e); }
     busy = false; render();
   };
+  // 新しい連絡は、役割に合ったカテゴリを先に入れておく（「そのほか」で変えられる）
+  if (!compose.id && !compose.category) {
+    const want = myRole === '本部' ? '本社' : myRole === 'SV' ? 'SV' : '店舗';
+    if (categories.includes(want)) compose.category = want;
+  }
   const catChips = el('div', { class: 'chips' },
     categories.map(c => el('button', { class: compose.category === c ? 'on' : '', disabled: busy,
-      onclick: () => { compose.category = compose.category === c ? '' : c; render(); } }, c)),
+      onclick: () => { compose.category = c; render(); } }, c)),
     el('button', { class: 'add', disabled: busy, onclick: addCat }, '＋ 追加'));
 
   // 共有する店舗：「全店」か、店舗を1つ以上（複数OK）。「＋ 追加」で店舗を増やせる
@@ -1601,7 +1625,7 @@ function renderCompose() {
 
   const submit = async () => {
     if (busy || uploading) return;
-    if (categories.length && !compose.category) { error = 'カテゴリを選んでください。'; render(); return; }
+    if (categories.length && !compose.category) { composeMore = true; error = 'カテゴリを選んでください。'; render(); return; }
     if (!compose.title.trim()) { error = 'タイトルを書いてください。'; render(); return; }
     const cnt = headCount();
     if (!confirm(editing ? 'この内容に書き換えます。よろしいですか？'
@@ -1634,9 +1658,7 @@ function renderCompose() {
   show(
     error && el('div', { class: 'msg' }, error),
     el('div', { class: 'card form' },
-      editing && el('h2', { class: 'form-title' }, '連絡を編集'),
-      el('label', {}, 'カテゴリ'), catChips,
-      el('label', {}, '返答のしかた'), replyChips,
+      el('label', { style: 'margin-top:0' }, '返答のしかた'), replyChips,
       el('label', {}, 'タイトル'), title,
       el('label', {}, '本文'), body,
       el('div', { class: 'tools' }, imgBtn), file,
@@ -1652,7 +1674,10 @@ function renderCompose() {
       reach,
       el('label', {}, '期限（なくてもOK）'), due,
       el('label', { class: 'check' }, important, '重要（赤い印を付ける）'),
-      !editing && el('label', { class: 'check' }, silent, '🔕 通知なしで出す（ミュート）'),
+      el('button', { class: 'linkbtn tap', 'aria-expanded': String(composeMore), onclick: () => { composeMore = !composeMore; render(); } },
+        (composeMore ? '▲ ' : '▼ ') + 'そのほか（カテゴリ：' + (compose.category || 'なし') + (editing ? '' : '・通知：' + (compose.silent ? 'なし' : 'あり')) + '）'),
+      composeMore && el('label', {}, 'カテゴリ'), composeMore && catChips,
+      composeMore && !editing && el('label', { class: 'check' }, silent, '🔕 通知なしで出す（ミュート）'),
       !editing && compose.silent && el('div', { class: 'hint' }, 'ボードには出ますが、スマホには知らせません。急ぎでない連絡や夜遅い時間に'),
       el('div', { class: 'actions' },
         el('button', { class: 'btn sub', disabled: busy, onclick: back }, 'もどる'),
@@ -1834,7 +1859,7 @@ function renderManage() {
             category: n.category, reply: n.reply || '', audience: n.audience || '全員' };
           go('compose');
         } }, '編集'),
-        el('button', { class: 'btn del', disabled: busy, onclick: () => removeNotice(n) }, '削除'))))
+        el('button', { class: 'btn quiet', disabled: busy, onclick: () => removeNotice(n) }, '削除'))))
       : el('div', { class: 'empty' }, manageMine && hasMine ? 'まだ出した連絡はありません' : '掲載中の連絡はありません'));
   // トップの「返答・質問」から来たときは、その連絡まで動かす
   const target = jumpTo && document.getElementById('m-' + jumpTo);
@@ -1926,15 +1951,15 @@ function renderManuals() {
 if (me) { loadCache(); go('notice'); } else showLogin();
 </script>
 <!-- 画面のファイルを変えて本番に出すときは、下の ?v= の数字を全部そろえて新しくする（スマホに古いファイルが残らないように） -->
-<script src="tasks.js?v=2026122305"></script>
-<script src="daily.js?v=2026122305"></script>
-<script src="weekly.js?v=2026122305"></script>
-<script src="push-config.js?v=2026122305"></script>
-<script src="push.js?v=2026122305"></script>
-<script src="pin.js?v=2026122305"></script>
-<script src="staff.js?v=2026122305"></script>
-<script src="guide.js?v=2026122305"></script>
-<script src="settings.js?v=2026122305"></script>
-<script src="updates.js?v=2026122305"></script>
+<script src="tasks.js?v=2026122601"></script>
+<script src="daily.js?v=2026122601"></script>
+<script src="weekly.js?v=2026122601"></script>
+<script src="push-config.js?v=2026122601"></script>
+<script src="push.js?v=2026122601"></script>
+<script src="pin.js?v=2026122601"></script>
+<script src="staff.js?v=2026122601"></script>
+<script src="guide.js?v=2026122601"></script>
+<script src="settings.js?v=2026122601"></script>
+<script src="updates.js?v=2026122601"></script>
 </body>
 </html>

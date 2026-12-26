@@ -21,6 +21,7 @@
   let tReport = '';
   let tPinMode = false;        // 合言葉の入力画面を出しているか
   let tTodos = null;           // 自分のToDo [{ id, text, due, done, doneAt }]
+  let tTodoAdd = false;        // 足す欄を開いているか
   let tTodoText = '', tTodoDue = '';   // ToDoを足す欄
   let tTodoEdit = '';          // 書き換え中のToDoのID
   let tTodoShowDone = false;   // 終わったToDoを出すか
@@ -304,7 +305,7 @@
     c.append(el('div', { class: 'actions' }, btns));
     if (t.state !== '完了') c.append(el('div', { style: 'margin-top:10px' }, shareBtn({ title: t.title, body: t.body || '', due: t.due })));
     if (tData.canAssign && tData.people.length && t.state !== '完了') {
-      c.append(el('button', { class: 'linkbtn', style: 'margin-top:10px', onclick: () => openCompose(t) }, '→ このタスクを部下に振る'));
+      c.append(el('button', { class: 'linkbtn tap', onclick: () => openCompose(t) }, '→ このタスクを部下に振る'));
     }
     return c;
   }
@@ -371,19 +372,20 @@
     due.value = tTodoDue;
     async function add() {
       if (!tTodoText.trim()) { error = 'やることを入力してください'; renderTasks(); return; }
-      if (await todoAct('add', { text: tTodoText, due: tTodoDue })) { tTodoText = ''; tTodoDue = ''; renderTasks(); }
+      if (await todoAct('add', { text: tTodoText, due: tTodoDue })) { tTodoText = ''; tTodoDue = ''; tTodoAdd = false; renderTasks(); }
     }
     const byDue = (a, b) => (a.due || '9999') < (b.due || '9999') ? -1 : (a.due || '9999') > (b.due || '9999') ? 1 : 0;
     const open = tTodos.filter(t => !t.done).sort(byDue);
     const done = tTodos.filter(t => t.done);
     return [
-      el('div', { class: 'card form' },
+      !tTodoAdd ? el('button', { class: 'newbtn', onclick: () => { tTodoAdd = true; renderTasks(); const i = document.querySelector('.card.form input'); if (i) i.focus(); } }, '＋ ToDoを足す')
+      : el('div', { class: 'card form' },
         el('label', { style: 'margin-top:0' }, 'やることを足す'), text,
         el('label', {}, '期限（なくてもOK）'), due,
-        el('div', { class: 'actions' }, el('button', { class: 'btn main', disabled: busy, onclick: add }, busy ? '保存中…' : '足す'))),
+        el('div', { class: 'actions' }, el('button', { class: 'btn sub', disabled: busy, onclick: () => { tTodoAdd = false; error = ''; renderTasks(); } }, 'やめる'), el('button', { class: 'btn main', disabled: busy, onclick: add }, busy ? '保存中…' : '足す'))),
       el('div', { class: 'note' }, '自分だけのメモです。ほかの人には見えません'),
       ...(open.length ? open.map(todoCard) : [el('div', { class: 'empty' }, done.length ? 'ぜんぶ終わりました' : 'まだToDoはありません')]),
-      done.length && el('button', { class: 'linkbtn', style: 'margin:6px 0 10px', onclick: () => { tTodoShowDone = !tTodoShowDone; renderTasks(); } },
+      done.length && el('button', { class: 'linkbtn tap', onclick: () => { tTodoShowDone = !tTodoShowDone; renderTasks(); } },
         tTodoShowDone ? '終わったものを隠す' : '終わったもの（' + done.length + '件）を見る'),
       ...(tTodoShowDone ? done.map(todoCard) : []),
     ];
@@ -423,14 +425,14 @@
           late && el('span', { class: 'badge red' }, '期限切れ'),
           t.due && el('span', {}, '期限 ' + dueText(t.due)),
           t.done && t.doneAt && el('span', {}, t.doneAt + ' に完了'))),
-      el('div', { style: 'flex:none;display:flex;flex-direction:column;gap:8px;align-items:flex-end' },
-        el('button', { class: 'linkbtn', onclick: () => { tTodoEdit = t.id; error = ''; renderTasks(); } }, '編集'),
+      el('div', { style: 'flex:none;display:flex;flex-direction:column;align-items:flex-end;margin:-8px 0' },
+        el('button', { class: 'linkbtn tap', onclick: () => { tTodoEdit = t.id; error = ''; renderTasks(); } }, '編集'),
         !t.done && shareBtn({ title: t.text, body: '', due: t.due }))));
   }
 
   /* ---- ほかのアプリに送る（スマホの「共有」を開く。Googleタスク・メモ・LINEなど） ---- */
   function shareBtn(x) {
-    return el('button', { class: 'linkbtn', onclick: () => shareOther(x) }, 'ほかのアプリに送る');
+    return el('button', { class: 'linkbtn tap', onclick: () => shareOther(x) }, 'ほかのアプリに送る');
   }
   function shareText(x) {
     return [x.title, x.body, x.due ? '期限：' + dueText(x.due) : '', '（連絡ボードより）'].filter(Boolean).join('\n');

@@ -176,7 +176,6 @@
     const entered = on.filter(p => p.seen).length;
     const notYet = on.filter(p => !p.seen);
     show(
-      el('h2', { style: 'margin:4px 0 8px;font-size:20px' }, 'スタッフ管理'),
       error && el('div', { class: 'msg' }, error),
       notice && el('div', { class: 'ok-msg' }, notice),
       sData.stores.length > 1 && el('label', { class: 'storepick' }, el('span', {}, '店舗'),
