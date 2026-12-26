@@ -16,6 +16,13 @@
 
   const canUse = () => isAdmin && myInfo && !['スタッフ', '社員', '準社員'].includes(myInfo.role);
 
+  /** 右上の店名のボタンで、この一覧の店を全部選べるか（選べるなら、画面の中の店舗えらびは出さない） */
+  const byHeader = () => {
+    const area = (myInfo && myInfo.area) || [];
+    return area.length > 1 && sData.stores.indexOf(viewStore) >= 0 && sData.stores.every(s => area.indexOf(s) >= 0);
+  };
+  function pickStore(v) { sStore = v; sOpen = ''; sIssued = null; notice = ''; }
+
   async function load() {
     if (!pin) { render(); return; }
     if (!sData) loading();
@@ -170,6 +177,8 @@
     }
     if (!pin) { renderPinForm(); return; }
     if (!sData) { show(error ? el('div', { class: 'msg' }, error) : el('div', { class: 'loading' }, '読み込み中…')); return; }
+    const header = byHeader();
+    if (header && sStore !== viewStore) pickStore(viewStore);
     const inStore = sData.list.filter(p => p.store === sStore);
     const on = inStore.filter(p => p.active), off = inStore.filter(p => !p.active);
     const noPin = on.filter(p => !p.hasPin).length;
@@ -178,8 +187,8 @@
     show(
       error && el('div', { class: 'msg' }, error),
       notice && el('div', { class: 'ok-msg' }, notice),
-      sData.stores.length > 1 && el('label', { class: 'storepick' }, el('span', {}, '店舗'),
-        sel(sStore, sData.stores, v => { sStore = v; sOpen = ''; sIssued = null; notice = ''; render(); })),
+      !header && sData.stores.length > 1 && el('label', { class: 'storepick' }, el('span', {}, '店舗'),
+        sel(sStore, sData.stores, v => { pickStore(v); render(); })),
       el('div', { class: 'note' }, sStore + '：在籍 ' + on.length + '名' + (noPin ? '（暗証番号なし ' + noPin + '名）' : '') + '。名前を押すと変更できます。'),
       on.length > 0 && on.every(p => typeof p.seen === 'number') && el('div', { class: 'card', style: 'margin:0 0 10px' },
         el('div', { style: 'font-weight:700' }, 'ボードに入った人　' + entered + ' / ' + on.length + '名'),

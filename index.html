@@ -387,6 +387,9 @@
   .newbtn { border: none; border-radius: 14px; background: var(--blue); color: #fff; font-weight: 700; text-align: center;
             padding: 14px 16px; }
   .tap { min-height: 44px; padding: 0 4px; }
+  /* 指で押しやすい高さ（44）にそろえる */
+  .tabs button, .picks .pick, .chips button, .sortsel { min-height: 44px; }
+  .tapsum { line-height: 44px; min-height: 44px; }
   .form .linkbtn { text-align: left; }
   .btn.quiet { flex: none; background: none; color: #d70015; padding-left: 18px; padding-right: 18px; }
   .msg { background: #ffe5e3; color: #b0000f; border-radius: 12px; }
@@ -1748,7 +1751,7 @@ function answerBox(n, r) {
   const box = el('div', { class: 'qline', style: 'margin:6px 0;padding:8px 10px;background:#fff4e5;border-radius:12px' },
     el('div', {}, el('b', {}, r.name), '：' + (r.question || '（コメントなし）')));
   if (answerOpen !== key) {
-    box.append(el('button', { class: 'linkbtn', style: 'margin-top:4px', onclick: () => { answerOpen = key; answerText = ''; render(); } }, '回答する'));
+    box.append(el('button', { class: 'linkbtn tap', onclick: () => { answerOpen = key; answerText = ''; render(); } }, '回答する'));
     return box;
   }
   const ta = el('textarea', { placeholder: r.name + ' さんへの回答', oninput: e => { answerText = e.target.value; } });
@@ -1794,7 +1797,7 @@ function readList(list, n) {
     ans.length > 0 && el('div', { class: 'namegroup' },
       el('h3', { style: 'color:#1e40af' }, '回答済み（理解しました待ち）'), nameTags(ans)),
     ok.length > 0 && el('details', { class: 'namegroup', style: 'border:none;background:none;margin-bottom:0' },
-      el('summary', { style: 'padding:0;font-weight:700;color:#1d6b3e' }, '理解した人（' + ok.length + '名）を見る'),
+      el('summary', { class: 'tapsum', style: 'padding:0;font-weight:700;color:#1d6b3e' }, '理解した人（' + ok.length + '名）を見る'),
       el('div', { style: 'padding:6px 0 0' }, nameTags(ok, false, r => r.at || ''))));
 }
 
@@ -1951,15 +1954,15 @@ function renderManuals() {
 if (me) { loadCache(); go('notice'); } else showLogin();
 </script>
 <!-- 画面のファイルを変えて本番に出すときは、下の ?v= の数字を全部そろえて新しくする（スマホに古いファイルが残らないように） -->
-<script src="tasks.js?v=2026122603"></script>
-<script src="daily.js?v=2026122603"></script>
-<script src="weekly.js?v=2026122603"></script>
-<script src="push-config.js?v=2026122603"></script>
-<script src="push.js?v=2026122603"></script>
-<script src="pin.js?v=2026122603"></script>
-<script src="staff.js?v=2026122603"></script>
-<script src="guide.js?v=2026122603"></script>
-<script src="settings.js?v=2026122603"></script>
-<script src="updates.js?v=2026122603"></script>
+<script src="tasks.js?v=2026122604"></script>
+<script src="daily.js?v=2026122604"></script>
+<script src="weekly.js?v=2026122604"></script>
+<script src="push-config.js?v=2026122604"></script>
+<script src="push.js?v=2026122604"></script>
+<script src="pin.js?v=2026122604"></script>
+<script src="staff.js?v=2026122604"></script>
+<script src="guide.js?v=2026122604"></script>
+<script src="settings.js?v=2026122604"></script>
+<script src="updates.js?v=2026122604"></script>
 </body>
 </html>
