@@ -23,7 +23,7 @@
   /** 「連絡」の画面に出すボタン */
   window.weeklyButton = function () {
     if (!canSee() || storeOff('weekly')) return null;
-    return el('button', { class: 'btn sub', style: 'width:100%;margin-bottom:16px', onclick: () => go('weekly') }, '📊 週のまとめを見る');
+    return el('button', { class: 'wkrow', onclick: () => go('weekly') }, '週のまとめ', el('i', { 'aria-hidden': 'true' }));
   };
 
   const origRender = render, origGo = go, origLogout = logout;

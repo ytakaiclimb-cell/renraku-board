@@ -389,6 +389,9 @@
   .tap { min-height: 44px; padding: 0 4px; }
   /* 指で押しやすい高さ（44）にそろえる */
   .tabs button, .picks .pick, .chips button, .sortsel { min-height: 44px; }
+  /* 「週のまとめ」を開く1行 */
+  .wkrow { display: flex; align-items: center; width: 100%; min-height: 48px; margin: 0 0 12px; padding: 0 14px; border: none; border-radius: 16px; background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.04); font: inherit; font-size: 16px; font-weight: 800; text-align: left; }
+  .wkrow i { margin-left: auto; width: 9px; height: 9px; border: solid var(--blue); border-width: 2px 2px 0 0; transform: rotate(45deg); }
   .tapsum { line-height: 44px; min-height: 44px; }
   .form .linkbtn { text-align: left; }
   .btn.quiet { flex: none; background: none; color: #d70015; padding-left: 18px; padding-right: 18px; }
@@ -1318,6 +1321,7 @@ function shiftReply(c, n) {
     el('button', { class: 'btn no', disabled: busy, onclick: () => sendAck(n.id, '出れない') }, '出れない')));
 }
 
+const FILTER_MIN = 6;            // 一覧がこの件数より少ないときは、絞り込みのボタンを出さない
 function renderNotices() {
   const all = notices || [];
   const roleOf = n => senderRole(n) || 'その他';
@@ -1358,7 +1362,7 @@ function renderNotices() {
       el('button', { class: tab === 'done' ? 'on' : '', onclick: () => { tab = 'done'; render(); } }, '確認済み'),
       past.length > 0 && el('button', { class: tab === 'past' ? 'on' : '', onclick: () => { tab = 'past'; render(); } },
         '過去', el('span', { class: 'pastn' }, past.length))),
-    (roles.length > 1 || hasImp) && el('div', { class: 'filters pills' }, chip('', 'すべて'), hasImp && chip('!', '重要'),
+    (roles.length > 1 || hasImp) && (fromFilter || list.length >= FILTER_MIN) && el('div', { class: 'filters pills' }, chip('', 'すべて'), hasImp && chip('!', '重要'),
       roles.length > 1 && roles.map(r => chip(r, r))),
     tab === 'past' && el('div', { class: 'note' }, '期限が過ぎた連絡です。ふだんの一覧には出ません（確認・質問は今まで通りできます）'),
     list.length ? list.map(noticeCard)
@@ -1954,15 +1958,15 @@ function renderManuals() {
 if (me) { loadCache(); go('notice'); } else showLogin();
 </script>
 <!-- 画面のファイルを変えて本番に出すときは、下の ?v= の数字を全部そろえて新しくする（スマホに古いファイルが残らないように） -->
-<script src="tasks.js?v=2026122604"></script>
-<script src="daily.js?v=2026122604"></script>
-<script src="weekly.js?v=2026122604"></script>
-<script src="push-config.js?v=2026122604"></script>
-<script src="push.js?v=2026122604"></script>
-<script src="pin.js?v=2026122604"></script>
-<script src="staff.js?v=2026122604"></script>
-<script src="guide.js?v=2026122604"></script>
-<script src="settings.js?v=2026122604"></script>
-<script src="updates.js?v=2026122604"></script>
+<script src="tasks.js?v=2026122605"></script>
+<script src="daily.js?v=2026122605"></script>
+<script src="weekly.js?v=2026122605"></script>
+<script src="push-config.js?v=2026122605"></script>
+<script src="push.js?v=2026122605"></script>
+<script src="pin.js?v=2026122605"></script>
+<script src="staff.js?v=2026122605"></script>
+<script src="guide.js?v=2026122605"></script>
+<script src="settings.js?v=2026122605"></script>
+<script src="updates.js?v=2026122605"></script>
 </body>
 </html>
