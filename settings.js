@@ -73,7 +73,7 @@
     return el('div', { class: 'card' },
       el('h2', { style: 'margin:0 0 4px' }, '店で使う項目（' + store + '）'),
       el('div', { class: 'meta' }, 'はじめは「連絡」だけです。使いたい項目にチェックを入れると、' + store + 'の全員の画面に出ます。外しても、書いた内容は残ります' +
-        (area.length > 1 ? '。ほかの店は、上の「見ている店舗」を切り替えてください' : '')),
+        (area.length > 1 ? '。ほかの店は、右上の店名で切り替えます' : '')),
       USE.map(row),
       off.includes('tasks') && el('div', { class: 'hint' }, 'タスクは、振られて終わっていないものがある人にだけ、終わるまで出ます。SVと本部にはいつも出ます'),
       el('div', { class: 'actions', style: 'flex-wrap:wrap' },
