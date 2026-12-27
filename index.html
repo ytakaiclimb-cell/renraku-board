@@ -1427,14 +1427,25 @@ function shrinkImage(file, max = 1600) {
 }
 
 /** 「LINEで知らせる」の文（いま掲載した連絡のタイトル・重要・期限も入れる） */
-function lineNoticeText() {
+function lineNoticeText(n = posted, again = false) {
   const url = location.href.split('#')[0];
-  if (!posted || !String(posted.title || '').trim()) return '連絡ボードに新しい連絡があります\n' + url;
-  const m = String(posted.due || '').match(/^\d{4}-(\d{2})-(\d{2})$/);
+  if (!n || !String(n.title || '').trim()) return '連絡ボードに新しい連絡があります\n' + url;
+  const m = String((again ? n.dueRaw : n.due) || '').match(/^\d{4}-(\d{2})-(\d{2})$/);
   const due = m ? '（期限 ' + Number(m[1]) + '/' + Number(m[2]) + '）' : '';
-  return '連絡ボードに新しい連絡があります\n' +
-    (posted.important ? '【重要】' : '') + (posted.reply === SHIFT ? '【シフト募集】' : '') + String(posted.title).trim() + due + '\n' +
-    (posted.reply === SHIFT ? '出れるかどうか、ボードで返事をお願いします\n' : '確認したら「理解しました」を押してください\n') + url;
+  const shift = n.reply === SHIFT;
+  return (again ? '連絡ボードの連絡を、もう一度お知らせします\n' : '連絡ボードに新しい連絡があります\n') +
+    (n.important ? '【重要】' : '') + (shift ? '【シフト募集】' : '') + String(n.title).trim() + due + '\n' +
+    (again ? 'まだの方は、' : '') +
+    (shift ? '出れるかどうか、ボードで返事をお願いします\n' : (again ? 'ボードで読んで' : '確認したら') + '「理解しました」を押してください\n') + url;
+}
+
+/** 「LINEでもう一度知らせる」ボタン（過去の連絡と、もう決まったシフト募集には出さない） */
+function lineAgain(n) {
+  if (isPast(n) || (n.reply === SHIFT && (n.decided || []).length)) return null;
+  return el('div', {},
+    el('a', { class: 'btn line', target: '_blank', rel: 'noopener',
+      href: 'https://line.me/R/share?text=' + encodeURIComponent(lineNoticeText(n, true)) }, 'LINEでもう一度知らせる'),
+    n.audience && n.audience !== '全員' && el('div', { class: 'hint' }, '宛先が「' + n.audience + '」の連絡です。スタッフのいるグループには送らないでください'));
 }
 
 /** 合言葉が違うと言われたら、入れ直してもらう */
@@ -1860,6 +1871,7 @@ function renderManage() {
       n.replies && replyList(n.replies, n),
       n.reads && readList(n.reads, n),
       remindButton(n),
+      lineAgain(n),
       n.canEdit !== false && el('div', { class: 'actions' },
         el('button', { class: 'btn sub', disabled: busy, onclick: () => {
           compose = { id: n.id, title: n.title, body: n.body, store: n.store, important: n.important, due: n.dueRaw || '',
@@ -1958,15 +1970,15 @@ function renderManuals() {
 if (me) { loadCache(); go('notice'); } else showLogin();
 </script>
 <!-- 画面のファイルを変えて本番に出すときは、下の ?v= の数字を全部そろえて新しくする（スマホに古いファイルが残らないように） -->
-<script src="tasks.js?v=2026122605"></script>
-<script src="daily.js?v=2026122605"></script>
-<script src="weekly.js?v=2026122605"></script>
-<script src="push-config.js?v=2026122605"></script>
-<script src="push.js?v=2026122605"></script>
-<script src="pin.js?v=2026122605"></script>
-<script src="staff.js?v=2026122605"></script>
-<script src="guide.js?v=2026122605"></script>
-<script src="settings.js?v=2026122605"></script>
-<script src="updates.js?v=2026122605"></script>
+<script src="tasks.js?v=2026122701"></script>
+<script src="daily.js?v=2026122701"></script>
+<script src="weekly.js?v=2026122701"></script>
+<script src="push-config.js?v=2026122701"></script>
+<script src="push.js?v=2026122701"></script>
+<script src="pin.js?v=2026122701"></script>
+<script src="staff.js?v=2026122701"></script>
+<script src="guide.js?v=2026122701"></script>
+<script src="settings.js?v=2026122701"></script>
+<script src="updates.js?v=2026122701"></script>
 </body>
 </html>
