@@ -139,7 +139,7 @@
   ];
   const BOSS_MOVIES = [
     ['compose', '連絡を出す', 49, boss],
-    ['reads', 'だれが読んだかを確かめる・質問に答える', 30, boss],
+    ['reads', 'だれが読んだかを確かめる・質問に答える', 35, boss],
     ['decide', 'シフト募集の人を決める', 23, boss],
     ['assign', 'タスクを振る', 40, () => boss() && !storeOff('tasks')],
     ['staff', 'スタッフを追加する', 34, boss],
@@ -163,7 +163,7 @@
   }
 
   function moviePage() {
-    const v = el('video', { src: 'video/' + movie[0] + '.mp4?v=2', controls: true, playsinline: true, autoplay: true, 'aria-label': movie[1] + 'の動画',
+    const v = el('video', { src: 'video/' + movie[0] + '.mp4?v=3', controls: true, playsinline: true, autoplay: true, 'aria-label': movie[1] + 'の動画',
       style: 'display:block;width:100%;aspect-ratio:9/16;max-height:62vh;background:#eaf1fb;border-radius:14px;margin-top:8px',
       onerror: () => { v.replaceWith(el('div', { class: 'msg' }, '動画を読み込めませんでした。電波のよい所で、もう一度開いてください。')); } });
     v.muted = true;
